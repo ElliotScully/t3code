@@ -1139,6 +1139,7 @@ it.effect("a task paused while the scheduler checks for a queued run does not st
             sendToThread: () => Ref.update(sends, (n) => n + 1).pipe(Effect.as({} as never)),
           }),
           Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(CommandWatcher.CommandWatcher)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
             namedProjectsRoot: "/projects",
             isScratchProject: () => Effect.succeed(false),

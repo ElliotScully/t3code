@@ -313,6 +313,7 @@
   "apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts",
   "apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts",
   "apps/server/src/scheduledTasks/ScheduledTaskService.test.ts",
+  "apps/server/src/scheduledTasks/ScheduledTaskService.watch.test.ts",
   "apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts",
   "apps/server/src/scheduledTasks/webhookRoute.test.ts",
   "apps/server/src/secrets/SecretRequests.test.ts",

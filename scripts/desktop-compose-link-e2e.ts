@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalTimers:off globalDate:off globalFetch:off
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-timers, effecttsgo/global-date, effecttsgo/global-fetch -- A one-shot e2e script that drives a real desktop app and local HTTP servers.
 // Launches the built desktop app, opens a page with a `t3-compose:` link in a thread's browser
 // panel, clicks the link, and checks the thread's composer got the text. The page's origin is
 // listed under "Message box links". With --remote-server, it also pairs the app to a second

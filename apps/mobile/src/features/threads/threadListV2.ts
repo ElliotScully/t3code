@@ -848,10 +848,7 @@ export function buildThreadListV2Items(input: {
   const orderedActive =
     projectFolders !== null || workingShelfEnabled
       ? unlaunchedActive
-      : adjacentGroupMembers(
-          applyPendingThreadOrder(unlaunchedActive, "active", pending),
-          true,
-        );
+      : adjacentGroupMembers(applyPendingThreadOrder(unlaunchedActive, "active", pending), true);
   const selectedThreadKey = input.selectedThreadKey ?? null;
   const shelves = deriveThreadListShelves({
     workingThreads: partition.workingThreads.filter(listed),

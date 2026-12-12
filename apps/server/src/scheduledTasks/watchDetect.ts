@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The baseline key needs a deterministic digest.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The baseline key needs a deterministic digest.
 import * as NodeCrypto from "node:crypto";
 import type { ScheduledTaskWatchSchedule } from "@t3tools/contracts";
 

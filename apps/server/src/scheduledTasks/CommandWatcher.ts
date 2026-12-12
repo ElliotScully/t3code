@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Secret names need a deterministic digest of the task id.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Secret names need a deterministic digest of the task id.
 import * as NodeCrypto from "node:crypto";
 import {
   DEFAULT_WATCH_TIMEOUT_MS,
