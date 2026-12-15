@@ -18013,6 +18013,7 @@
   "6dd647ab5f06aad0": "Launch arguments",
   "1133859d617c8eea": "CLAUDE_CONFIG_DIR path",
   "edc61db5a86061b3": "Auto-compact after",
+  "1b0d8a2349a018cd": "Capped at 90% of the context window",
   "7fd508716da071e1": "Compact idle threads",
   "5c23fb5b38762b09": "GCP project",
   "fddda8ab066bb6b8": "GCP location",

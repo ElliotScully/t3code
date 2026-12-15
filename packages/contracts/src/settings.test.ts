@@ -207,6 +207,20 @@ describe("resolveIdleCompaction", () => {
     expect(
       applyThreadCompactionUpdate({ autoCompactWindow: "off" }, { autoCompactWindow: null }),
     ).toBeUndefined();
+    // Codex keys sit beside Claude's, so switching providers keeps each provider's own.
+    const both = applyThreadCompactionUpdate(
+      { autoCompactWindow: 300_000 },
+      { contextWindow: 872_000, autoCompactTokenLimit: 450_000 },
+    );
+    expect(both).toEqual({
+      autoCompactWindow: 300_000,
+      contextWindow: 872_000,
+      autoCompactTokenLimit: 450_000,
+    });
+    expect(applyThreadCompactionUpdate(both, { contextWindow: null })).toEqual({
+      autoCompactWindow: 300_000,
+      autoCompactTokenLimit: 450_000,
+    });
   });
 
   it("keeps the legacy switch a boolean, as shipped clients decode it", () => {

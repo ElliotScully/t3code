@@ -26,6 +26,7 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
+  type ThreadCompaction,
   TurnItemId,
   type ServerProviderModel,
 } from "@t3tools/contracts";
@@ -655,6 +656,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     readonly attachmentsDir?: string;
     readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
     readonly ensureThread?: boolean;
+    readonly compaction?: ThreadCompaction;
   } = {},
 ) {
   const scenario = options.scenario ?? "codex-test";
@@ -720,6 +722,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
           threadId: harness.defaultThreadId,
           modelSelection: CODEX_TEST_MODEL_SELECTION,
           runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, ...options.runtimePolicy },
+          ...(options.compaction === undefined ? {} : { compaction: options.compaction }),
         });
   const hasPendingBackgroundWork =
     harness.session.hasPendingBackgroundWork ?? Effect.succeed(false);
@@ -2647,6 +2650,82 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
         assert.equal(compactingStart.config?.["features.async_compaction"], true);
         assert.equal(compactingStart.config?.["suppress_unstable_features_warning"], true);
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("starts and resumes a thread with only its Codex compaction overrides", () =>
+    Effect.gen(function* () {
+      const compactionConfig = (method: string) => {
+        const config =
+          (
+            controller.requests().findLast((r) => r.method === method)?.params as {
+              readonly config?: Record<string, unknown>;
+            }
+          )?.config ?? {};
+        return Object.fromEntries(
+          Object.entries(config).filter(([key]) => /compact|context_window/.test(key)),
+        );
+      };
+      const { thread, controller } = yield* openCodexHarness({
+        scenario: "codex-compaction-overrides-load",
+        // Claude's keys stay on the thread across a provider switch; Codex must not read them.
+        compaction: {
+          idleCompaction: "off",
+          autoCompactWindow: "off",
+          contextWindow: 872_000,
+          autoCompactTokenLimit: 450_000,
+        },
+      });
+      assert.deepEqual(compactionConfig("thread/start"), {
+        model_context_window: 872_000,
+        model_auto_compact_token_limit: 450_000,
+      });
+      yield* thread.resume({ compaction: { contextWindow: 600_000 } });
+      assert.deepEqual(compactionConfig("thread/resume"), { model_context_window: 600_000 });
+      yield* thread.resume();
+      assert.deepEqual(compactionConfig("thread/resume"), {});
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  // Codex ignores config overrides in a resume of a loaded thread, so a change needs a fresh load.
+  it.effect("reloads a loaded thread before the next turn when its overrides change", () =>
+    Effect.gen(function* () {
+      const { thread, controller } = yield* openCodexHarness({
+        scenario: "codex-compaction-overrides-reload",
+      });
+      const loadsBeforeEachTurn = () => {
+        const loads: Array<Array<string>> = [[]];
+        for (const request of controller.requests()) {
+          if (request.method === "turn/start") loads.push([]);
+          else if (request.method === "thread/unsubscribe") loads.at(-1)!.push("unsubscribe");
+          else if (request.method === "thread/resume") {
+            const config = (request.params as { readonly config: Record<string, unknown> }).config;
+            loads
+              .at(-1)!
+              .push(
+                `resume ${config["model_context_window"] ?? "-"} ${config["model_auto_compact_token_limit"] ?? "-"}`,
+              );
+          }
+        }
+        return loads;
+      };
+      yield* thread.turn("default");
+      yield* thread.turn("longer", { compaction: { contextWindow: 872_000 } });
+      yield* thread.turn("same", { compaction: { contextWindow: 872_000 } });
+      yield* thread.turn("limit", {
+        compaction: { contextWindow: 872_000, autoCompactTokenLimit: 450_000 },
+      });
+      yield* thread.turn("claude-only", { compaction: { idleCompaction: "off" } });
+      // Each entry is what ran after a turn/start, so the reload for a turn sits before its own.
+      assert.deepEqual(loadsBeforeEachTurn(), [
+        [],
+        ["unsubscribe", "resume 872000 -"],
+        [],
+        ["unsubscribe", "resume 872000 450000"],
+        // Use default: back to Codex's own window and limit. Claude's keys change nothing.
+        ["unsubscribe", "resume - -"],
+        [],
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   it.effect("resumes a provider thread without requesting history and reports startup phases", () =>

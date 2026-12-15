@@ -8,7 +8,10 @@ import {
   OrchestratorMcpFailure,
   type OrchestrationV2Command,
 } from "@t3tools/contracts";
-import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
+import {
+  INDEFINITE_SNOOZE_UNTIL,
+  THREAD_COMPACTION_KEYS_BY_DRIVER,
+} from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -328,8 +331,28 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           projection: { thread },
         } = yield* readThread(input.threadId);
         const modelSelection = input.modelSelection;
+        const providers =
+          modelSelection === undefined && input.compaction === undefined
+            ? []
+            : yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+        if (input.compaction !== undefined) {
+          const instanceId = modelSelection?.instanceId ?? thread.providerInstanceId;
+          // A built-in instance's id is its driver.
+          const driver =
+            providers.find((provider) => provider.instanceId === instanceId)?.driver ?? instanceId;
+          const reads = THREAD_COMPACTION_KEYS_BY_DRIVER[driver] ?? [];
+          // Clearing is always allowed, so a key left from an earlier provider can be removed.
+          const ignored = Object.entries(input.compaction)
+            .filter(([key, value]) => value !== null && !reads.some((read) => read === key))
+            .map(([key]) => key);
+          if (ignored.length > 0) {
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: `This thread's provider does not use compaction ${ignored.join(", ")}.`,
+            });
+          }
+        }
         if (modelSelection !== undefined) {
-          const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
           yield* refuseAgentModePick({
             callerRuntimeMode: (yield* readCaller()).limits.runtimeMode,
             picked: modelSelection.options,

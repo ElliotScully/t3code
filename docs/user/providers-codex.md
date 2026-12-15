@@ -55,6 +55,7 @@ T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 - **Daybreak**: Models with cyber access programs show a **Cyber Access** option (`Standard` or `Daybreak`, initialized from `daybreak = true` in `config.toml`).
 - **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.
+- **Per-thread context window**: Right-click a thread in the sidebar and open **Compaction** to give that thread a longer **Context window** or a different **Auto-compact after** limit than `config.toml`. The choices stop at the model's largest window. Codex compacts by 90% of the window at the latest, so a higher limit also needs a longer window. **Use default** shows the value Codex would use. A change applies from the thread's next turn.
 
 ## OpenAI Chrome extension
 

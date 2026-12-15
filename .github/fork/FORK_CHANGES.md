@@ -39,12 +39,17 @@ change: what it does, which upstream files it touches, and what must survive a m
 
 ## Per-thread compaction overrides
 
-- A thread's right-click menu › Compaction sets "Compact when idle" and "Auto-compact after" for that
-  thread; agents use `t3_thread_configure`'s `compaction` field. Design: `docs/fork/thread-compaction-overrides.md`.
+- A thread's right-click menu › Compaction sets "Compact when idle" and "Auto-compact after" for a Claude
+  thread, or "Context window" and "Auto-compact after" for a Codex thread; agents use `t3_thread_configure`'s
+  `compaction` field. Design: `docs/fork/thread-compaction-overrides.md`.
 - Touches: `OrchestrationV2AppThread.compaction` and `thread.metadata.update` in contracts, the resolvers
-  `resolveIdleCompaction` and `resolveAutoCompactWindowSetting`, the Claude adapter's query options,
-  web `Sidebar.tsx`, `useThreadActionMenu.ts` and the thread MCP handlers.
-- Must survive: thread over instance over environment resolution, and a compaction-only update keeps `updatedAt`.
+  `resolveIdleCompaction` and `resolveAutoCompactWindowSetting`, the Claude adapter's query options, the
+  Codex adapter's thread config and turn-time reload, `ServerProviderModel.contextWindowLimits` from
+  `CodexProvider.ts`, the `compaction` on `ensureThread`/`resumeThread` inputs, web `Sidebar.tsx`,
+  `threadActionMenu.logic.ts` (both the header and the sidebar builder), `useThreadActionMenu.ts` and the
+  thread MCP handlers.
+- Must survive: thread over instance over environment resolution, a compaction-only update keeps `updatedAt`,
+  each provider reads only its own keys, and the sidebar and header menus offer the same submenu.
 
 ## Retired starred turns
 

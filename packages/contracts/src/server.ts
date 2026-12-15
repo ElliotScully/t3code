@@ -103,6 +103,17 @@ export const ServerProviderModel = Schema.Struct({
   supportsTextGeneration: Schema.optional(Schema.Boolean),
   supportsAudioInput: Schema.optional(Schema.Boolean),
   capabilities: Schema.NullOr(ModelCapabilities),
+  /**
+   * Codex: the context window a thread gets without an override and the largest the model takes,
+   * plus the configured auto-compact limit, if any. Present only when the provider can override them.
+   */
+  contextWindowLimits: Schema.optional(
+    Schema.Struct({
+      defaultTokens: PositiveInt,
+      maxTokens: PositiveInt,
+      autoCompactTokenLimit: Schema.optional(PositiveInt),
+    }),
+  ),
 });
 export type ServerProviderModel = typeof ServerProviderModel.Type;
 
