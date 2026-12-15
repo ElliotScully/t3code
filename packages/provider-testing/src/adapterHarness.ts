@@ -20,6 +20,7 @@ import {
   type RuntimeMode,
   type ProviderInteractionMode,
   ThreadId,
+  type ThreadCompaction,
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -213,6 +214,8 @@ export interface StartTurnOptions {
   readonly nativeThreadHasTurns?: boolean;
   readonly restartContinuationOfRunId?: RunId;
   readonly carriedSteerMessageIds?: ReadonlyArray<MessageId>;
+  /** The app thread's compaction overrides as of this turn. */
+  readonly compaction?: ThreadCompaction;
 }
 
 export interface TurnHandle {
@@ -272,6 +275,7 @@ export interface ThreadHandle {
     readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
     readonly importedNativeSession?: boolean;
     readonly restartContinuationRunId?: RunId;
+    readonly compaction?: ThreadCompaction;
   }) => Effect.Effect<OrchestrationV2ProviderThread, ProviderAdapter.ProviderAdapterError>;
   readonly rollback: (
     target?: ProviderAdapter.ProviderAdapterRollbackTarget,
@@ -315,6 +319,7 @@ export interface AdapterHarness {
     readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
     readonly existingProviderThread?: OrchestrationV2ProviderThread;
     readonly forceNewNativeThread?: boolean;
+    readonly compaction?: ThreadCompaction;
   }) => Effect.Effect<ThreadHandle, ProviderAdapter.ProviderAdapterError>;
   readonly events: () => ReadonlyArray<ProviderAdapter.ProviderAdapterEvent>;
   readonly eventsOf: <Type extends ProviderAdapter.ProviderAdapterEvent["type"]>(
@@ -668,6 +673,7 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
         ...(threadOptions.forceNewNativeThread === undefined
           ? {}
           : { forceNewNativeThread: threadOptions.forceNewNativeThread }),
+        ...(threadOptions.compaction === undefined ? {} : { compaction: threadOptions.compaction }),
       });
 
       let currentProviderThread = initialProviderThread;
@@ -691,16 +697,19 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
         return currentProviderThread;
       };
 
-      const thread = appThread({
-        threadId,
-        modelSelection,
-        now,
-        ...(threadOptions.title === undefined ? {} : { title: threadOptions.title }),
-        runtimeMode: policy.runtimeMode,
-        interactionMode: policy.interactionMode,
-        worktreePath: policy.cwd,
-        activeProviderThreadId: initialProviderThread.id,
-      });
+      const thread = {
+        ...appThread({
+          threadId,
+          modelSelection,
+          now,
+          ...(threadOptions.title === undefined ? {} : { title: threadOptions.title }),
+          runtimeMode: policy.runtimeMode,
+          interactionMode: policy.interactionMode,
+          worktreePath: policy.cwd,
+          activeProviderThreadId: initialProviderThread.id,
+        }),
+        ...(threadOptions.compaction === undefined ? {} : { compaction: threadOptions.compaction }),
+      };
 
       let ordinalCounter = 0;
       let steerCounter = 0;
@@ -727,7 +736,10 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
         const turnModel = turnOptions.modelSelection ?? modelSelection;
         const turnPolicy = runtimePolicy({ ...policy, ...turnOptions.runtimePolicy });
         const input: ProviderAdapter.ProviderAdapterTurnInput = {
-          appThread: thread,
+          appThread:
+            turnOptions.compaction === undefined
+              ? thread
+              : { ...thread, compaction: turnOptions.compaction },
           threadId,
           runId,
           runOrdinal: ordinal,
@@ -931,6 +943,9 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
               ...(resumeOptions.restartContinuationRunId === undefined
                 ? {}
                 : { restartContinuationRunId: resumeOptions.restartContinuationRunId }),
+              ...(resumeOptions.compaction === undefined
+                ? {}
+                : { compaction: resumeOptions.compaction }),
             })
             .pipe(
               Effect.tap((resumed) =>

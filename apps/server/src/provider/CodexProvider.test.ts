@@ -5,6 +5,8 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -21,6 +23,8 @@ import {
   codexRoutesSpendNativeQuota,
   makeCodexSkillsProbe,
   mapCodexModelCapabilities,
+  readCodexModelWindows,
+  withCodexContextWindowLimits,
 } from "./CodexProvider.ts";
 
 const defaultCodexSettings = Schema.decodeSync(CodexSettings)({});
@@ -346,6 +350,52 @@ it("marks the most preferred available model as default", () => {
     ],
   );
 });
+
+it.effect("gives Codex models their catalog window limits and the configured overrides", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const codexHome = yield* fileSystem.makeTempDirectoryScoped();
+    yield* fileSystem.writeFileString(
+      path.join(codexHome, "models_cache.json"),
+      JSON.stringify({
+        fetched_at: "2026-12-15T00:00:00Z",
+        models: [
+          { slug: "gpt-6.3-astra", context_window: 272_000, max_context_window: 872_000 },
+          { slug: "gpt-6-chat-thinking", context_window: 272_000, max_context_window: 272_000 },
+          { slug: "broken", context_window: null },
+        ],
+      }),
+    );
+    const windows = yield* readCodexModelWindows(codexHome);
+    const model = (slug: string) => ({ slug, name: slug, isCustom: false, capabilities: null });
+    const models = [model("gpt-6.3-astra"), model("gpt-6-chat-thinking"), model("custom")];
+
+    assert.deepStrictEqual(
+      withCodexContextWindowLimits(models, windows, {
+        model_context_window: null,
+        model_auto_compact_token_limit: 450_000,
+      }).map((entry) => entry.contextWindowLimits),
+      [
+        { defaultTokens: 272_000, maxTokens: 872_000, autoCompactTokenLimit: 450_000 },
+        { defaultTokens: 272_000, maxTokens: 272_000, autoCompactTokenLimit: 450_000 },
+        undefined,
+      ],
+    );
+    // config.toml's window is the default, clamped like Codex clamps it.
+    assert.deepStrictEqual(
+      withCodexContextWindowLimits(models, windows, { model_context_window: 600_000 }).map(
+        (entry) => entry.contextWindowLimits,
+      ),
+      [
+        { defaultTokens: 600_000, maxTokens: 872_000 },
+        { defaultTokens: 272_000, maxTokens: 272_000 },
+        undefined,
+      ],
+    );
+    assert.strictEqual((yield* readCodexModelWindows(path.join(codexHome, "missing"))).size, 0);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 it("reports native quota only for an OpenAI login on a native route", () => {
   const chatgpt = { type: "chatgpt", email: "a@example.com", planType: "pro" } as const;

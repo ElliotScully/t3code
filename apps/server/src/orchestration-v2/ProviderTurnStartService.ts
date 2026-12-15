@@ -18,6 +18,7 @@ import {
   type OrchestrationV2RunAttempt,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  type ThreadCompaction,
   isCompactionCommandMessage,
   isDeliveredProviderTurn,
   parseGoalCommand,
@@ -236,6 +237,9 @@ export const findBaselineSourceOrdinal = Effect.fn("findBaselineSourceOrdinal")(
   }
   return undefined;
 });
+
+const threadCompaction = (thread: { readonly compaction?: ThreadCompaction | undefined }) =>
+  thread.compaction === undefined ? {} : { compaction: thread.compaction };
 
 const CUT_TURN_SETTLED = "cut-turn-settled";
 
@@ -2390,6 +2394,7 @@ export const layer: Layer.Layer<
               modelSelection: run.modelSelection,
               runtimePolicy: resolvedRuntimePolicy,
               providerSessionId,
+              ...threadCompaction(projection.thread),
               existingProviderThread: nativeForkFailed
                 ? { ...providerThread, nativeThreadRef: null, forkedFrom: null }
                 : { ...providerThread, forkedFrom: null },
@@ -2479,6 +2484,7 @@ export const layer: Layer.Layer<
               modelSelection: run.modelSelection,
               runtimePolicy: resolvedRuntimePolicy,
               providerSessionId,
+              ...threadCompaction(projection.thread),
               existingProviderThread: providerThread,
             }),
           );
@@ -2613,6 +2619,7 @@ export const layer: Layer.Layer<
                 modelSelection: run.modelSelection,
                 runtimePolicy: resolvedRuntimePolicy,
                 importedNativeSession,
+                ...threadCompaction(projection.thread),
                 ...(run.restartContinuationOfRunId === undefined
                   ? {}
                   : { restartContinuationRunId: run.id }),
@@ -2735,6 +2742,7 @@ export const layer: Layer.Layer<
             modelSelection: run.modelSelection,
             runtimePolicy: resolvedRuntimePolicy,
             providerSessionId,
+            ...threadCompaction(projection.thread),
             // Clear the native ref to force a fresh session while preserving row identity.
             existingProviderThread: { ...providerThread, nativeThreadRef: null },
             // A fresh session that never loaded the broken history needs no replacement.
@@ -3231,6 +3239,7 @@ export const layer: Layer.Layer<
             modelSelection: run.modelSelection,
             runtimePolicy: resolvedRuntimePolicy,
             providerSessionId,
+            ...threadCompaction(projection.thread),
             existingProviderThread: { ...providerThread, nativeThreadRef: null },
             forceNewNativeThread: true,
           });

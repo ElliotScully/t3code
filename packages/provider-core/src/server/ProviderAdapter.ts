@@ -1,4 +1,4 @@
-import type { OrchestrationV2HistoricalMessage } from "@t3tools/contracts";
+import type { OrchestrationV2HistoricalMessage, ThreadCompaction } from "@t3tools/contracts";
 import {
   type AgentFeedbackMode,
   ChatAttachment,
@@ -595,6 +595,8 @@ export interface ProviderAdapterEnsureThreadInput {
   readonly providerSessionId?: ProviderSessionId;
   readonly existingProviderThread?: OrchestrationV2ProviderThread;
   readonly forceNewNativeThread?: boolean;
+  /** The app thread's overrides, for adapters that fix them when the native thread loads. */
+  readonly compaction?: ThreadCompaction;
 }
 
 export interface ProviderAdapterTurnInput {
@@ -858,6 +860,7 @@ export interface ProviderAdapterSessionRuntime {
     readonly threadId?: ThreadId;
     readonly modelSelection?: ModelSelection;
     readonly runtimePolicy?: ProviderAdapterRuntimePolicy;
+    readonly compaction?: ThreadCompaction;
     /** The native session is the only copy of the thread's imported history: fail when it is gone. */
     readonly importedNativeSession?: boolean;
     /** The run this load is for, when it continues a run a server restart cut off. */

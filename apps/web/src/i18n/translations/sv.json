@@ -18130,6 +18130,7 @@
   "6dd647ab5f06aad0": "Startargument",
   "1133859d617c8eea": "Sökväg för CLAUDE_CONFIG_DIR",
   "edc61db5a86061b3": "Komprimera automatiskt efter",
+  "1b0d8a2349a018cd": "Begränsat till 90 % av kontextfönstret",
   "7fd508716da071e1": "Komprimera inaktiva trådar",
   "5c23fb5b38762b09": "GCP-projekt",
   "fddda8ab066bb6b8": "GCP-plats",

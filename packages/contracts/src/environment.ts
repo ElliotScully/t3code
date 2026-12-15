@@ -158,6 +158,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadAutoSettleOptOut: Schema.optionalKey(Schema.Boolean),
   /** Stores `compaction` from `thread.metadata.update`; older servers drop it. */
   threadCompactionOverrides: Schema.optionalKey(Schema.Boolean),
+  /** Applies Codex `contextWindow` and `autoCompactTokenLimit` thread overrides; older servers drop them. */
+  threadCodexCompactionOverrides: Schema.optionalKey(Schema.Boolean),
   /** Stores `focusView` from `thread.metadata.update`; older servers drop it. */
   threadFocusView: Schema.optionalKey(Schema.Boolean),
   threadProjectFromScratch: Schema.optionalKey(Schema.Boolean),

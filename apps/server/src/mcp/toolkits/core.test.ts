@@ -689,6 +689,53 @@ it.effect("a read-only client reads threads and is refused every write before it
   );
 });
 
+it.effect("sets only the compaction overrides the thread's provider reads", () => {
+  const codexThreadId = ThreadId.make("codex-thread");
+  const dispatched: Array<unknown> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const configure = (compaction?: Record<string, unknown>) =>
+      server
+        .callTool({
+          name: "t3_thread_configure",
+          arguments: { threadId: codexThreadId, ...(compaction ? { compaction } : {}) },
+        })
+        .pipe(
+          Effect.provideService(
+            McpInvocationContext.McpInvocationContext,
+            clientScope("full-access"),
+          ),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    // Claude's idle mode would be stored but never read on a Codex thread.
+    expect(declaredFailure(yield* configure({ idleCompaction: "off" }))).toMatchObject({
+      code: "invalid_request",
+    });
+    expect(dispatched).toEqual([]);
+
+    // A Claude key left from before a provider switch can still be cleared.
+    const set = yield* configure({ contextWindow: 872_000, autoCompactWindow: null });
+    expect(set.isError).toBe(false);
+    expect(dispatched).toEqual([{ contextWindow: 872_000, autoCompactWindow: null }]);
+    expect((yield* configure()).structuredContent).toMatchObject({
+      compaction: { contextWindow: 872_000 },
+    });
+  }).pipe(
+    Effect.provide(
+      layerThreadServer({
+        seedThreads: [McpToolAccessTestkit.liveThreadShell(codexThreadId)],
+        wrapThreads: (real) => ({
+          dispatch: (command) =>
+            Effect.sync(() => {
+              if (command.type === "thread.metadata.update") dispatched.push(command.compaction);
+            }).pipe(Effect.andThen(real.dispatch(command))),
+        }),
+      }),
+    ),
+  );
+});
+
 it.effect("only a full-access client may change a thread's own agent mode", () => {
   const agentThreadId = ThreadId.make("agent-thread");
   const picks: Array<unknown> = [];

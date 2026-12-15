@@ -554,6 +554,71 @@ const readCodexModelsCacheFetchedAt = Effect.fn("readCodexModelsCacheFetchedAt")
   );
 });
 
+const decodeCodexModelsCacheWindows = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      models: Schema.Array(
+        Schema.Struct({
+          slug: Schema.String,
+          context_window: Schema.optional(Schema.NullOr(Schema.Number)),
+          max_context_window: Schema.optional(Schema.NullOr(Schema.Number)),
+        }),
+      ),
+    }),
+  ),
+);
+
+const positiveInt = (value: number | null | undefined) =>
+  value != null && Number.isInteger(value) && value > 0 ? value : undefined;
+
+/** model/list omits context windows; Codex's own catalog cache has them. */
+export const readCodexModelWindows = Effect.fn("readCodexModelWindows")(function* (
+  codexHome: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const text = yield* fileSystem
+    .readFileString(path.join(codexHome, "models_cache.json"))
+    .pipe(Effect.option);
+  const windows = new Map<string, { readonly contextWindow: number; readonly max: number }>();
+  for (const model of Option.flatMap(text, decodeCodexModelsCacheWindows).pipe(
+    Option.match({ onNone: () => [], onSome: (cache) => cache.models }),
+  )) {
+    const contextWindow = positiveInt(model.context_window);
+    if (contextWindow === undefined) continue;
+    const max = positiveInt(model.max_context_window) ?? contextWindow;
+    windows.set(model.slug, { contextWindow, max: Math.max(max, contextWindow) });
+  }
+  return windows;
+});
+
+/** Codex clamps `model_context_window` to the model's largest window. */
+export function withCodexContextWindowLimits(
+  models: ReadonlyArray<ServerProviderModel>,
+  windows: ReadonlyMap<string, { readonly contextWindow: number; readonly max: number }>,
+  config:
+    | {
+        readonly model_context_window?: number | null;
+        readonly model_auto_compact_token_limit?: number | null;
+      }
+    | undefined,
+): ReadonlyArray<ServerProviderModel> {
+  const configuredWindow = positiveInt(config?.model_context_window);
+  const autoCompactTokenLimit = positiveInt(config?.model_auto_compact_token_limit);
+  return models.map((model) => {
+    const window = windows.get(model.slug);
+    if (window === undefined) return model;
+    return {
+      ...model,
+      contextWindowLimits: {
+        defaultTokens: Math.min(configuredWindow ?? window.contextWindow, window.max),
+        maxTokens: window.max,
+        ...(autoCompactTokenLimit === undefined ? {} : { autoCompactTokenLimit }),
+      },
+    };
+  });
+}
+
 const withCodexDiscoveryDeadline = Effect.fnUntraced(function* <A, E, R>(
   effect: Effect.Effect<A, E, R>,
   deadlineMs: number,
@@ -817,13 +882,18 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
   );
 
   const cyberAccess = Option.getOrUndefined(decodeCodexCyberAccessConfig(config));
+  const modelWindows =
+    models === undefined ? undefined : yield* readCodexModelWindows(initialize.codexHome);
   return {
     account: accountResponse,
     endpoint: config ? codexCustomEndpoint(config) : undefined,
     nativeUsage,
     ...(rateLimits ? { rateLimits } : {}),
     version,
-    models,
+    models:
+      models === undefined || modelWindows === undefined
+        ? models
+        : withCodexContextWindowLimits(models, modelWindows, config),
     serviceTier: config?.service_tier ?? undefined,
     daybreakEnabled: config === undefined ? undefined : cyberAccess?.daybreak === true,
     // An unread config cannot rule out an API key with the programs turned off.

@@ -3304,6 +3304,13 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         ],
         ["clear-idle", { idleCompaction: null }, { autoCompactWindow: 300_000 }],
         ["clear-window", { autoCompactWindow: null }, undefined],
+        [
+          "set-codex",
+          { contextWindow: 872_000, autoCompactTokenLimit: 450_000 },
+          { contextWindow: 872_000, autoCompactTokenLimit: 450_000 },
+        ],
+        ["clear-codex-window", { contextWindow: null }, { autoCompactTokenLimit: 450_000 }],
+        ["clear-codex-limit", { autoCompactTokenLimit: null }, undefined],
       ] as const) {
         yield* orchestrator.dispatch({
           type: "thread.metadata.update",

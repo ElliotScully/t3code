@@ -1,7 +1,9 @@
 import {
   IdleCompactionMode,
   type KeybindingCommand,
+  type ServerProviderModel,
   ThreadAutoCompactWindow,
+  ThreadCodexTokenCount,
   type ContextMenuItem,
   type ThreadCompaction,
   type ThreadCompactionUpdate,
@@ -50,13 +52,21 @@ export type ThreadActionMenuId =
   | "archive"
   | "delete";
 
-export interface ThreadCompactionMenuState {
-  readonly overrides: ThreadCompaction | undefined;
-  /** What "Use default" resolves to: the instance's mode, else the environment's. */
-  readonly defaultIdleCompaction: IdleCompactionMode;
-  /** The instance's window, or "" for Claude's own default. */
-  readonly defaultAutoCompactWindow: string;
-}
+export type ThreadCompactionMenuState =
+  | {
+      readonly provider: "claudeAgent";
+      readonly overrides: ThreadCompaction | undefined;
+      /** What "Use default" resolves to: the instance's mode, else the environment's. */
+      readonly defaultIdleCompaction: IdleCompactionMode;
+      /** The instance's window, or "" for Claude's own default. */
+      readonly defaultAutoCompactWindow: string;
+    }
+  | {
+      readonly provider: "codex";
+      readonly overrides: ThreadCompaction | undefined;
+      /** The thread's model's window limits and the configured auto-compact limit. */
+      readonly limits: NonNullable<ServerProviderModel["contextWindowLimits"]>;
+    };
 
 const IDLE_COMPACTION_LABELS: Record<IdleCompactionMode, string | Msg> = {
   onReturn: msg("When you return"),
@@ -68,8 +78,18 @@ const AUTO_COMPACT_WINDOW_PRESETS = [
   100_000, 200_000, 300_000, 400_000, 500_000, 750_000, 1_000_000,
 ] as const;
 
+const CODEX_CONTEXT_WINDOW_PRESETS = [
+  200_000, 272_000, 400_000, 500_000, 600_000, 750_000, 1_000_000,
+] as const;
+const CODEX_AUTO_COMPACT_LIMIT_PRESETS = [
+  100_000, 150_000, 200_000, 250_000, 300_000, 400_000, 500_000, 600_000, 750_000,
+] as const;
+/** Codex compacts by this share of the context window, whatever its limit says. */
+const CODEX_AUTO_COMPACT_WINDOW_SHARE = 0.9;
+
 const isIdleCompactionMode = Schema.is(IdleCompactionMode);
 const isAutoCompactWindow = Schema.is(ThreadAutoCompactWindow);
+const isCodexTokenCount = Schema.is(ThreadCodexTokenCount);
 
 /** The override a compaction menu action sets, or null for any other action. */
 export function threadCompactionUpdateForAction(
@@ -86,13 +106,117 @@ export function threadCompactionUpdateForAction(
     const window = value === "off" ? value : Number(value);
     return isAutoCompactWindow(window) ? { autoCompactWindow: window } : null;
   }
+  if (key === "context") {
+    if (value === "default") return { contextWindow: null };
+    return isCodexTokenCount(Number(value)) ? { contextWindow: Number(value) } : null;
+  }
+  if (key === "limit") {
+    if (value === "default") return { autoCompactTokenLimit: null };
+    return isCodexTokenCount(Number(value)) ? { autoCompactTokenLimit: Number(value) } : null;
+  }
   return null;
+}
+
+/** The sorted choices: presets within `max`, plus extras such as the current value. */
+function tokenChoices(
+  presets: ReadonlyArray<number>,
+  max: number,
+  extras: ReadonlyArray<number | undefined>,
+): ReadonlyArray<number> {
+  const choices = new Set(presets.filter((preset) => preset <= max));
+  for (const extra of extras)
+    if (extra !== undefined && isCodexTokenCount(extra)) choices.add(extra);
+  return [...choices].toSorted((a, b) => a - b);
+}
+
+function buildCodexCompactionMenuItem(
+  state: Extract<ThreadCompactionMenuState, { provider: "codex" }>,
+  resolve: MessageResolver,
+): ContextMenuItem<ThreadActionMenuId> {
+  const { limits } = state;
+  const windowOverride = state.overrides?.contextWindow;
+  const limitOverride = state.overrides?.autoCompactTokenLimit;
+  const tokens = (value: number) =>
+    resolve(msg`${{ used: formatContextWindowTokens(value, getFormattingLocale()) }} tokens`);
+  const window = Math.min(windowOverride ?? limits.defaultTokens, limits.maxTokens);
+  const limitCap = Math.floor(window * CODEX_AUTO_COMPACT_WINDOW_SHARE);
+  const defaultLimit = Math.min(limits.autoCompactTokenLimit ?? limitCap, limitCap);
+  const useDefault = resolve(msg("Use default"));
+  const nextTurnNote = {
+    label: resolve(msg("Applies from the next turn")),
+    disabled: true,
+    separatorBefore: true,
+  };
+  return {
+    id: "compaction",
+    label: resolve(msg({ context: "submenu of context compaction settings" })`Compaction`),
+    icon: "fold-vertical",
+    children: [
+      {
+        id: "compaction:context",
+        label: resolve(msg("Context window")),
+        detail: tokens(window),
+        children: [
+          {
+            id: "compaction:context:default",
+            label: useDefault,
+            detail: tokens(limits.defaultTokens),
+            checked: windowOverride === undefined,
+          },
+          ...tokenChoices(CODEX_CONTEXT_WINDOW_PRESETS, limits.maxTokens, [
+            limits.defaultTokens,
+            limits.maxTokens,
+            windowOverride,
+          ]).map((choice, index) => ({
+            id: `compaction:context:${choice}` as const,
+            label: tokens(choice),
+            checked: windowOverride === choice,
+            ...(index === 0 ? { separatorBefore: true } : {}),
+          })),
+          { id: "compaction:context:note", ...nextTurnNote },
+        ],
+      },
+      {
+        id: "compaction:limit",
+        label: resolve(msg("Auto-compact after")),
+        detail: tokens(Math.min(limitOverride ?? defaultLimit, limitCap)),
+        children: [
+          {
+            id: "compaction:limit:default",
+            label: useDefault,
+            detail: tokens(defaultLimit),
+            checked: limitOverride === undefined,
+          },
+          ...tokenChoices(CODEX_AUTO_COMPACT_LIMIT_PRESETS, limitCap, [limitOverride]).map(
+            (choice, index) => ({
+              id: `compaction:limit:${choice}` as const,
+              label: tokens(choice),
+              checked: limitOverride === choice,
+              ...(index === 0 ? { separatorBefore: true } : {}),
+            }),
+          ),
+          ...(limitOverride !== undefined && limitOverride > limitCap
+            ? [
+                {
+                  id: "compaction:limit:capped" as const,
+                  label: resolve(msg("Capped at 90% of the context window")),
+                  disabled: true,
+                  separatorBefore: true,
+                },
+              ]
+            : []),
+          { id: "compaction:limit:note", ...nextTurnNote },
+        ],
+      },
+    ],
+  };
 }
 
 function buildCompactionMenuItem(
   state: ThreadCompactionMenuState,
   resolve: MessageResolver,
 ): ContextMenuItem<ThreadActionMenuId> {
+  if (state.provider === "codex") return buildCodexCompactionMenuItem(state, resolve);
   const idleOverride = state.overrides?.idleCompaction;
   const windowOverride = state.overrides?.autoCompactWindow;
   const windowLabel = (window: string | number) =>
@@ -270,7 +394,7 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
-  /** Null where the thread is not on Claude or the server keeps no overrides. */
+  /** Null where the thread's provider takes no overrides or the server keeps none. */
   readonly compaction?: ThreadCompactionMenuState | null;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
   readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
@@ -614,6 +738,12 @@ export function buildSidebarThreadMenuItems(
         },
         organize,
       ),
+      // Fork: per-thread compaction overrides, text only like the rest of this menu.
+      ...(state.compaction
+        ? [buildCompactionMenuItem(state.compaction, resolve)].map(
+            ({ icon: _icon, ...item }) => item,
+          )
+        : []),
     ],
     [
       ...(state.canPopout

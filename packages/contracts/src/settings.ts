@@ -857,10 +857,21 @@ export const ThreadAutoCompactWindow = Schema.Union([
 ]);
 export type ThreadAutoCompactWindow = typeof ThreadAutoCompactWindow.Type;
 
-/** Per-thread compaction overrides. An absent key uses the instance's setting, then the default. */
+/** A Codex thread's context window or auto-compact limit in tokens. Codex clamps it to the model. */
+export const ThreadCodexTokenCount = Schema.Int.check(
+  Schema.isBetween({ minimum: 100_000, maximum: 2_000_000 }),
+);
+
+/**
+ * Per-thread compaction overrides. An absent key uses the instance's setting, then the default.
+ * `idleCompaction` and `autoCompactWindow` apply to Claude threads; `contextWindow` and
+ * `autoCompactTokenLimit` to Codex threads, so a provider switch never carries one into the other.
+ */
 export const ThreadCompaction = Schema.Struct({
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
   autoCompactWindow: Schema.optionalKey(ThreadAutoCompactWindow),
+  contextWindow: Schema.optionalKey(ThreadCodexTokenCount),
+  autoCompactTokenLimit: Schema.optionalKey(ThreadCodexTokenCount),
 });
 export type ThreadCompaction = typeof ThreadCompaction.Type;
 
@@ -868,20 +879,34 @@ export type ThreadCompaction = typeof ThreadCompaction.Type;
 export const ThreadCompactionUpdate = Schema.Struct({
   idleCompaction: Schema.optionalKey(Schema.NullOr(IdleCompactionMode)),
   autoCompactWindow: Schema.optionalKey(Schema.NullOr(ThreadAutoCompactWindow)),
+  contextWindow: Schema.optionalKey(Schema.NullOr(ThreadCodexTokenCount)),
+  autoCompactTokenLimit: Schema.optionalKey(Schema.NullOr(ThreadCodexTokenCount)),
 });
 export type ThreadCompactionUpdate = typeof ThreadCompactionUpdate.Type;
+
+/** The `compaction` keys each provider reads; any other provider reads none. */
+export const THREAD_COMPACTION_KEYS_BY_DRIVER: Readonly<
+  Record<string, ReadonlyArray<keyof ThreadCompaction>>
+> = {
+  claudeAgent: ["idleCompaction", "autoCompactWindow"],
+  codex: ["contextWindow", "autoCompactTokenLimit"],
+};
 
 export const applyThreadCompactionUpdate = (
   current: ThreadCompaction | undefined,
   update: ThreadCompactionUpdate,
 ): ThreadCompaction | undefined => {
-  const idleCompaction =
-    update.idleCompaction === undefined ? current?.idleCompaction : update.idleCompaction;
-  const autoCompactWindow =
-    update.autoCompactWindow === undefined ? current?.autoCompactWindow : update.autoCompactWindow;
+  const merged = <K extends keyof ThreadCompaction & keyof ThreadCompactionUpdate>(key: K) =>
+    (update[key] === undefined ? current?.[key] : update[key]) ?? undefined;
+  const idleCompaction = merged("idleCompaction");
+  const autoCompactWindow = merged("autoCompactWindow");
+  const contextWindow = merged("contextWindow");
+  const autoCompactTokenLimit = merged("autoCompactTokenLimit");
   const next = {
-    ...(idleCompaction == null ? {} : { idleCompaction }),
-    ...(autoCompactWindow == null ? {} : { autoCompactWindow }),
+    ...(idleCompaction === undefined ? {} : { idleCompaction }),
+    ...(autoCompactWindow === undefined ? {} : { autoCompactWindow }),
+    ...(contextWindow === undefined ? {} : { contextWindow }),
+    ...(autoCompactTokenLimit === undefined ? {} : { autoCompactTokenLimit }),
   };
   return Object.keys(next).length === 0 ? undefined : next;
 };
