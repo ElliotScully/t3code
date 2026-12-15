@@ -98,7 +98,7 @@ export function parseFilterDrafts<Filter>(
   drafts: ReadonlyArray<WebhookFilterDraft>,
   decode: (input: unknown) => Option.Option<Filter>,
   rowError: (row: { readonly number: number; readonly op: ScheduledTaskWebhookFilterOp }) => string,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): { readonly filters: ReadonlyArray<Filter> } | { readonly error: string } {
   if (drafts.length > MAX_WEBHOOK_FILTERS) {
     return { error: resolve(msg`Use at most ${{ max: MAX_WEBHOOK_FILTERS }} filters.`) };

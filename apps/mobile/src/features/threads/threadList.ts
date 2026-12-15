@@ -442,9 +442,7 @@ export type ThreadListRowItem =
   | ThreadListSnoozedShelfListItem
   | ThreadListSettledShelfListItem;
 
-export function isThreadListRowItem(value: {
-  readonly type: string;
-}): value is ThreadListRowItem {
+export function isThreadListRowItem(value: { readonly type: string }): value is ThreadListRowItem {
   return (
     value.type === "list-thread" ||
     value.type === "list-launched" ||

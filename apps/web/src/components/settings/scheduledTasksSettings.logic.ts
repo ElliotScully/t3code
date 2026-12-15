@@ -177,7 +177,7 @@ export interface DraftState {
   readonly watch: WatchDraft;
 }
 
-function watchFromDraft(draft: DraftState, resolve: MessageResolver = m) {
+function watchFromDraft(draft: DraftState, resolve: MessageResolver = mSource) {
   return watchScheduleFromDraft(
     draft.watch,
     Math.round(Number(draft.intervalMinutes) * 60_000),

@@ -9,7 +9,7 @@ import {
   type ScheduledTaskWatchStatus,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { mFallback, msg, part, plural } from "gt-i18n";
+import { mSource, msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { parseFilterDrafts, type WebhookFilterDraft } from "./scheduledTaskWebhook.ts";
@@ -71,7 +71,7 @@ export function watchScheduleFromDraft(
   draft: WatchDraft,
   everyMs: number,
   filterDrafts: ReadonlyArray<WebhookFilterDraft>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ):
   | { readonly schedule: Extract<ScheduledTaskUpsertSchedule, { readonly type: "watch" }> }
   | { readonly error: string } {
@@ -138,7 +138,7 @@ export function watchScheduleFromDraft(
 /** A watch task's failure line, or null while its polls succeed. */
 export function formatWatchFailure(
   watch: ScheduledTaskWatchStatus | undefined,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string | null {
   if (watch?.lastError == null) return null;
   return resolve(

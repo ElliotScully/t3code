@@ -658,7 +658,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
   }>)(
     "sends the auto-compact window as the env var Claude Code prefers ($env)",
     ({ compaction, env }) => {
-      const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+      const options = ClaudeAdapter.makeClaudeQueryOptions({
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         nativeThreadId: "native-auto-compact",
         resume: false,
@@ -837,7 +837,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.notEqual(keyFor("/repos/api"), keyFor("/repos/api-moved"));
     // Claude reads a thread's auto-compact window at spawn.
     const windowKey = (window: ThreadAutoCompactWindow) =>
-      ClaudeAdapterV2.claudeEffectiveQueryPolicyKey(queryPolicy, overrides, undefined, window);
+      ClaudeAdapter.claudeEffectiveQueryPolicyKey(queryPolicy, overrides, undefined, window);
     assert.notEqual(windowKey(300_000), initialKey);
     assert.notEqual(windowKey(300_000), windowKey("off"));
     assert.equal(keyFor("/repos/api"), keyFor("/repos/api"));

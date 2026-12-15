@@ -3369,7 +3369,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 type: "error",
                 title: gt`Failed to update compaction`,
                 description:
-                  thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
+                  thrownErrorMessage(squashAtomCommandFailure(result), messages) ??
+                  gt`An error occurred.`,
               }),
             );
           }
