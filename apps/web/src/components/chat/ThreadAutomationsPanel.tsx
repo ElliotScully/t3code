@@ -12,6 +12,7 @@ import {
   type EnvironmentId,
   type ScheduledTask,
   type ThreadId,
+  reportedScheduledRunStatus,
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
@@ -37,9 +38,10 @@ import {
 } from "./threadDetailsPanelStyles";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-const STATUS_DOT_CLASS: Record<ScheduledTask["lastRunStatus"], string> = {
+const STATUS_DOT_CLASS: Record<ReturnType<typeof reportedScheduledRunStatus>, string> = {
   never: "bg-muted-foreground/40",
   running: "bg-sky-500",
+  queued: "bg-amber-500",
   succeeded: "bg-emerald-500",
   failed: "bg-destructive",
 };
@@ -200,7 +202,9 @@ export function ThreadAutomationsPanel(props: {
                 className={cn(
                   "absolute -right-1 -top-1 size-1.5 rounded-full",
                   STATUS_DOT_CLASS[
-                    (task.watch?.consecutiveFailures ?? 0) > 0 ? "failed" : task.lastRunStatus
+                    (task.watch?.consecutiveFailures ?? 0) > 0
+                      ? "failed"
+                      : reportedScheduledRunStatus(task)
                   ],
                 )}
                 aria-hidden
