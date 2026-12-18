@@ -149,7 +149,10 @@ export function watchFromDraft(
   return watchScheduleFromDraft(draft.watch, everyMs, draft.filters, resolve);
 }
 
-export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSchedule | null {
+export function scheduleFromDraft(
+  draft: ScheduleDraft,
+  sendWebhookSettings = false,
+): ScheduledTaskUpsertSchedule | null {
   if (draft.mode === "watch") {
     if (!(parseIntervalMinutes(draft.intervalMinutes) >= 1)) return null;
     const watch = watchFromDraft(draft);
@@ -185,7 +188,7 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
               prefix: draft.signature.prefix,
             },
       maxDeliveryAgeMinutes,
-      ...(webhookDedupeDraftChanged(draft)
+      ...(sendWebhookSettings || webhookDedupeDraftChanged(draft)
         ? {
             dedupe: {
               ...(replayKey ? { replayKey } : {}),
@@ -195,7 +198,7 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
           }
         : {}),
       // Only edited filters are sent; the server keeps the stored ones otherwise.
-      ...(webhookFilterDraftsChanged(draft.savedFilters, draft.filters)
+      ...(sendWebhookSettings || webhookFilterDraftsChanged(draft.savedFilters, draft.filters)
         ? { filters: parsedFilters.filters }
         : {}),
     };
