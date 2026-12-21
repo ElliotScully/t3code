@@ -8,6 +8,7 @@ import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useGT, useMessages } from "gt-react-native";
 import { memo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -15,7 +16,6 @@ import { Pressable, View } from "react-native";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
 
 const STATE_SYMBOL: Record<
   LaunchedThreadState,
@@ -99,7 +99,7 @@ export const ThreadListLaunchedBlock = memo(function ThreadListLaunchedBlock(pro
               {thread.title}
             </Text>
             <Text className="text-xs text-foreground-muted">
-              {relativeTime(timestamp ?? thread.createdAt, undefined, m)}
+              {formatCompactRelativeTime(timestamp ?? thread.createdAt, m)}
             </Text>
           </Pressable>
           {node.children.length > 0 ? (
