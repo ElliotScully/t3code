@@ -2,7 +2,8 @@ import {
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
   type ScheduledTaskWatchFilter,
-  ScheduledTaskWebhookFilter,
+  ScheduledTaskUpsertWebhookFilter,
+  type ScheduledTaskWebhookFilter,
   type ScheduledTaskWebhookFilterOp,
   type ScheduledTaskSchedule,
 } from "@t3tools/contracts";
@@ -106,7 +107,7 @@ export function webhookFilterDrafts(
   }));
 }
 
-const decodeWebhookFilter = Schema.decodeUnknownOption(ScheduledTaskWebhookFilter);
+const decodeWebhookFilter = Schema.decodeUnknownOption(ScheduledTaskUpsertWebhookFilter);
 
 function draftToFilterInput(draft: WebhookFilterDraft): unknown {
   const path = draft.path.trim();

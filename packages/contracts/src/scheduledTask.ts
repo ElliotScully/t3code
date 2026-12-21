@@ -145,6 +145,15 @@ function isValidFilterPattern(pattern: string): boolean {
   }
 }
 
+/** Accept legacy empty or trailing dot segments so existing saved tasks stay readable. */
+const LegacyWebhookFilterPath = TrimmedNonEmptyString.check(
+  Schema.isPattern(/^(body|headers|query)(\.|$)/),
+);
+
+const WebhookFilterPath = TrimmedNonEmptyString.check(
+  Schema.isPattern(/^(body|headers|query)(\.\s*[^.\s][^.]*)*$/),
+);
+
 /**
  * Forms edit an `in` list as comma-separated text, so a value that has no
  * comma and no surrounding whitespace survives that round trip unchanged.
@@ -178,22 +187,27 @@ const makeFilter = <Path extends Schema.Codec<string, string>>(path: Path) =>
     Schema.Struct({ path, op: Schema.Literal("exists") }),
   ]);
 
-const WebhookFilterPath = TrimmedNonEmptyString.check(
-  Schema.isPattern(/^(body|headers|query)(\.|$)/),
-);
+const makeScheduledTaskWebhookFilter = (path: typeof WebhookFilterPath) =>
+  makeFilter(path).annotate({
+    description:
+      "Path: `headers.x-event` or `body.action`. String compare. Objects pass only 'exists'. A `[]` segment matches any array item. `notEquals` passes only if no item equals.",
+  });
 
-export const ScheduledTaskWebhookFilter = makeFilter(WebhookFilterPath).annotate({
-  description:
-    "Path: `headers.x-event` or `body.action`. String compare. Objects pass only 'exists'. A `[]` segment matches any array item. `notEquals` passes only if no item equals.",
-});
+export const ScheduledTaskWebhookFilter = makeScheduledTaskWebhookFilter(LegacyWebhookFilterPath);
 export type ScheduledTaskWebhookFilter = typeof ScheduledTaskWebhookFilter.Type;
 export type ScheduledTaskWebhookFilterOp = ScheduledTaskWebhookFilter["op"];
 
-const ScheduledTaskWebhookFilters = Schema.Array(ScheduledTaskWebhookFilter)
-  .check(Schema.isMaxLength(MAX_WEBHOOK_FILTERS))
-  .annotate({
+export const ScheduledTaskUpsertWebhookFilter = makeScheduledTaskWebhookFilter(WebhookFilterPath);
+
+const makeScheduledTaskWebhookFilters = (filter: typeof ScheduledTaskWebhookFilter) =>
+  Schema.Array(filter).check(Schema.isMaxLength(MAX_WEBHOOK_FILTERS)).annotate({
     description: "All must match. Max 16. Omitted: keep stored. [] clears.",
   });
+
+const ScheduledTaskWebhookFilters = makeScheduledTaskWebhookFilters(ScheduledTaskWebhookFilter);
+const ScheduledTaskUpsertWebhookFilters = makeScheduledTaskWebhookFilters(
+  ScheduledTaskUpsertWebhookFilter,
+);
 
 const ScheduledTaskWebhookSchedule = Schema.Struct({
   type: Schema.Literal("webhook"),
@@ -224,7 +238,7 @@ const ScheduledTaskUpsertWebhookSchedule = Schema.Struct({
   }),
   maxDeliveryAgeMinutes: Schema.optional(Schema.NullOr(WebhookMaxDeliveryAgeMinutes)),
   dedupe: Schema.optional(ScheduledTaskWebhookDedupe),
-  filters: Schema.optional(ScheduledTaskWebhookFilters),
+  filters: Schema.optional(ScheduledTaskUpsertWebhookFilters),
 }).annotate({
   description:
     "Run per webhook request. Prompt can use {{body.path}}, {{headers.name}}, {{query.name}}, {{body}}, {{request}}.",
