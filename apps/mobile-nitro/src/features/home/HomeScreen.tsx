@@ -1540,6 +1540,9 @@ function ChatsContent() {
               : {}),
           },
         });
+      } else if (entry.type === "list-launched") {
+        // Only apps/mobile opts into launched blocks (groupLaunched).
+        continue;
       } else if (entry.type === "list-project-folder-more") {
         listRows.push({
           type: "projectFolderMore",
