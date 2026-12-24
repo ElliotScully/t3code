@@ -1,4 +1,4 @@
-import { MAX_WATCH_TIMEOUT_MS } from "@t3tools/contracts";
+import { MAX_WATCH_TIMEOUT_MS } from "@t3tools/contracts/scheduledTask";
 import {
   emptyWatchEnvDraft,
   type WatchDraft,

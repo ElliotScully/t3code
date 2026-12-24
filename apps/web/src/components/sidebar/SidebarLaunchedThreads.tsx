@@ -9,7 +9,8 @@ import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
-import type { ContextMenuSource, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { ChevronRightIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useState, type MouseEvent as ReactMouseEvent } from "react";

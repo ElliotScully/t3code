@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { instanceAutoCompactWindow, resolveIdleCompaction } from "@t3tools/contracts";
+import { instanceAutoCompactWindow, resolveIdleCompaction } from "@t3tools/contracts/settings";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {

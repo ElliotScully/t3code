@@ -1,14 +1,14 @@
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import {
   IdleCompactionMode,
-  type KeybindingCommand,
-  type ServerProviderModel,
   ThreadAutoCompactWindow,
   ThreadCodexTokenCount,
-  type ContextMenuItem,
   type ThreadCompaction,
   type ThreadCompactionUpdate,
-  type ThreadGroup,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import * as Schema from "effect/Schema";
 import { mSource, msg, type Msg } from "gt-react";

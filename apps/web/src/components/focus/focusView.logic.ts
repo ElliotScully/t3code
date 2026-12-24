@@ -1,5 +1,5 @@
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import type { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import type { ChatMessage } from "../../types";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";

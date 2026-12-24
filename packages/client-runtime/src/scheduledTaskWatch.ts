@@ -7,7 +7,7 @@ import {
   ScheduledTaskWatchFilter,
   type ScheduledTaskWatchSchedule,
   type ScheduledTaskWatchStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import * as Schema from "effect/Schema";
 import { mSource, msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";

@@ -1,13 +1,12 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Secret names need a deterministic digest of the task id.
 import * as NodeCrypto from "node:crypto";
+import type { ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_WATCH_TIMEOUT_MS,
-  type ProjectId,
-  type ScheduledTaskId,
   type ScheduledTaskWatchEnvVar,
   type ScheduledTaskWatchSchedule,
-  SecretReference,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
+import { SecretReference } from "@t3tools/contracts/secretReference";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";

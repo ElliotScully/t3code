@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isTrustedComposeLinkOrigin, parseComposeLinkText } from "@t3tools/shared/composeLink";
 
 import { useComposerDraftStore } from "~/composerDraftStore";

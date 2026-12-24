@@ -3,27 +3,27 @@ import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels
 import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
-  clampManagedRuntimeMode,
-  resolveProjectProviderInstanceEnabled,
-  resolveReportedProviderEnabled,
-} from "@t3tools/contracts";
-import { readEnvironmentScope } from "../../state/session";
-import type {
-  EnvironmentId,
-  ProjectId,
-  ScheduledTask,
-  ScheduledTaskThreadMode,
-  ScheduledTaskUpsertInput,
-} from "@t3tools/contracts";
+  type EnvironmentId,
+  type ProjectId,
+  trimAsciiWhitespace,
+} from "@t3tools/contracts/baseSchemas";
+import { clampManagedRuntimeMode } from "@t3tools/contracts/managedPolicy";
 import {
+  type ScheduledTask,
+  type ScheduledTaskThreadMode,
+  type ScheduledTaskUpsertInput,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
-  resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
-  trimAsciiWhitespace,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import {
+  resolveProjectProviderInstanceEnabled,
+  resolveReportedProviderEnabled,
+} from "@t3tools/contracts/settings";
+import { readEnvironmentScope } from "../../state/session";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import {
@@ -89,9 +89,10 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveNewTaskBranchLabel } from "../threads/new-task-context-presentation";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { ScheduledTaskPromptField } from "./components/ScheduledTaskPromptField";
-import { FormField, SelectRow } from "./components/ScheduledTaskFormRows";
+import { FormField } from "./components/ScheduledTaskFormRows";
 import { ScheduledTaskWatchFields } from "./components/ScheduledTaskWatchFields";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
+import { SettingsSelectRow } from "./components/SettingsSelectRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
@@ -267,7 +268,7 @@ function WebhookFilterRows(props: {
             disabled={props.disabled}
             onChange={(path) => update(filter.id, { path })}
           />
-          <SelectRow
+          <SettingsSelectRow
             label={gt({ context: "noun, the comparison a webhook filter applies" })`Test`}
             value={m(WEBHOOK_FILTER_OPS.find((option) => option.op === filter.op)?.label ?? "")}
             actions={WEBHOOK_FILTER_OPS.map((option) => ({
@@ -543,18 +544,23 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
       Dialog.alert(gt`Saving task`, gt`Wait for the task to finish saving before leaving.`);
       return;
     }
-    Dialog.alert(gt`Discard changes?`, gt`Your unsaved changes will be lost.`, [
-      { text: gt`Keep editing`, style: "cancel" },
-      {
-        text: gt`Discard changes`,
-        style: "destructive",
-        onPress: () => {
-          discardDictation();
-          discardScheduledTaskEditor();
-          navigation.dispatch(data.action);
+    Dialog.alert(
+      gt`Discard changes?`,
+      gt`Your unsaved changes will be lost.`,
+      [
+        { text: gt`Keep editing`, style: "cancel" },
+        {
+          text: gt`Discard changes`,
+          style: "destructive",
+          onPress: () => {
+            discardDictation();
+            discardScheduledTaskEditor();
+            navigation.dispatch(data.action);
+          },
         },
-      },
-    ]);
+      ],
+      { cancelable: true },
+    );
   });
   return (
     <SettingsScreen
@@ -894,7 +900,7 @@ function TaskForm({
           </Text>
         ) : null}
         <SettingsSection>
-          <SelectRow
+          <SettingsSelectRow
             label={gt`Runs on`}
             value={environmentLabel}
             valueIcon={
@@ -935,7 +941,7 @@ function TaskForm({
         </SettingsSection>
 
         <SettingsSection title={gt({ context: "section heading: project and model" })`Context`}>
-          <SelectRow
+          <SettingsSelectRow
             label={gt`Project`}
             value={
               projects.find((project) => project.id === draft.projectId)?.title ??
@@ -1014,7 +1020,7 @@ function TaskForm({
             }
           >
             {offersThreadModes ? (
-              <SelectRow
+              <SettingsSelectRow
                 label={gt`Runs go to`}
                 value={m(THREAD_MODE_LABELS[draft.threadMode])}
                 actions={(Object.keys(THREAD_MODE_LABELS) as ScheduledTaskThreadMode[]).map(
@@ -1057,7 +1063,7 @@ function TaskForm({
             title={gt`Thread`}
             footer={m(SCHEDULED_TASK_SEND_MODE_COPY[draft.sendMode].description)}
           >
-            <SelectRow
+            <SettingsSelectRow
               label={gt({ context: "how a scheduled task sends its prompt" })`Delivery`}
               value={m(SCHEDULED_TASK_SEND_MODE_COPY[draft.sendMode].label)}
               actions={
@@ -1078,7 +1084,7 @@ function TaskForm({
         ) : null}
 
         <SettingsSection title={gt`Workspace`}>
-          <SelectRow
+          <SettingsSelectRow
             label={gt`Run in`}
             value={
               draft.workspace === "worktree"
@@ -1232,7 +1238,7 @@ function TaskForm({
                   }}
                 />
               ) : null}
-              <SelectRow
+              <SettingsSelectRow
                 label={gt({ context: "noun, which days a task repeats on" })`Repeat`}
                 value={repeatLabel(draft.schedule.weekdays, m, locale)}
                 borderTop

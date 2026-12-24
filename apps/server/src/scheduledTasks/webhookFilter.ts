@@ -2,7 +2,7 @@ import {
   MAX_FILTER_MATCH_INPUT_LENGTH,
   type ScheduledTaskWatchFilter,
   type ScheduledTaskWebhookFilter,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 
 import {
   hasWebhookWildcard,

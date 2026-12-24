@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import { ScheduledTaskId, ScheduledTaskUpsertInput } from "@t3tools/contracts";
+import { ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

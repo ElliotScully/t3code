@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MAX_FILTER_MATCH_INPUT_LENGTH } from "@t3tools/contracts";
+import { MAX_FILTER_MATCH_INPUT_LENGTH } from "@t3tools/contracts/scheduledTask";
 
 import { findFailedWebhookFilter } from "./webhookFilter.ts";
 import type { WebhookRequest } from "./webhookTemplate.ts";

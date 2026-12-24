@@ -1,6 +1,6 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The baseline key needs a deterministic digest.
 import * as NodeCrypto from "node:crypto";
-import type { ScheduledTaskWatchSchedule } from "@t3tools/contracts";
+import type { ScheduledTaskWatchSchedule } from "@t3tools/contracts/scheduledTask";
 
 import { findFailedFilter } from "./webhookFilter.ts";
 import { lookupPath, renderUntrustedTemplate } from "./webhookTemplate.ts";

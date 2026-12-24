@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ScheduledTaskWatchSchedule } from "@t3tools/contracts";
+import type { ScheduledTaskWatchSchedule } from "@t3tools/contracts/scheduledTask";
 
 import {
   EMPTY_WATCH_STATE,
