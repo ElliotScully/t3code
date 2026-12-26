@@ -450,6 +450,9 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
   settled: Schema.optional(Schema.Boolean),
   snoozed: Schema.optional(Schema.Boolean),
   includeSubagents: Schema.optional(Schema.Boolean),
+  /** Keep tasks delegated from linked environments, but omit local subagent children. */
+  excludeLocalSubagents: Schema.optional(Schema.Boolean),
+  includeAllPullRequests: Schema.optional(Schema.Boolean),
   archived: Schema.optional(Schema.Boolean),
   cursor: Schema.optional(NonNegativeInt),
   limit: Schema.optional(clampedPositiveInt(100)),
@@ -494,7 +497,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   linkedPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
-  /** Up to 5 open linked pull requests, watched first; list_thread_pull_requests pages all of them. */
+  /** Normally 5 open links. With includeAllPullRequests, page any incomplete row via list_thread_pull_requests. */
   pullRequests: Schema.optional(Schema.Array(OrchestratorMcpThreadPullRequest)),
   pullRequestCount: Schema.optional(NonNegativeInt),
   openPullRequestCount: Schema.optional(NonNegativeInt),
@@ -716,6 +719,7 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
 
 export const OrchestratorMcpThreadWaitInput = Schema.Struct({
+  stopOnInput: Schema.optional(Schema.Boolean),
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,
   runId: Schema.optional(RunId),
@@ -738,6 +742,7 @@ export const OrchestratorMcpThreadWaitInput = Schema.Struct({
 export type OrchestratorMcpThreadWaitInput = typeof OrchestratorMcpThreadWaitInput.Type;
 
 export const OrchestratorMcpThreadWaitResult = Schema.Struct({
+  waitingForInput: Schema.optional(Schema.Boolean),
   pendingQuestionRequestIds: Schema.optional(Schema.Array(RuntimeRequestId)),
   threadId: ThreadId,
   runId: Schema.NullOr(RunId),

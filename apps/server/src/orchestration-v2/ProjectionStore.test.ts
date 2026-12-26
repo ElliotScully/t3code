@@ -8020,6 +8020,17 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         );
       }
       const expected = [activeThreadId, forkThreadId, childId].sort((a, b) => b.localeCompare(a));
+      const roots = yield* projectionStore.listActiveThreadPage({
+        projectId,
+        cursor: 0,
+        limit: 100,
+        excludeLocalSubagents: true,
+      });
+      assert.equal(roots.total, 2);
+      assert.deepEqual(
+        roots.threads.map(({ id }) => id),
+        expected.filter((id) => id !== childId),
+      );
       for (let cursor = 0; cursor <= expected.length; cursor++) {
         const page = yield* projectionStore.listActiveThreadPage({ projectId, cursor, limit: 1 });
         assert.equal(page.total, expected.length);

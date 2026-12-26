@@ -52,11 +52,9 @@ import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
 import { unsetInheritedRepositoryEnv } from "../vcs/VcsProcess.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 
-/**
- * Short enough that a run which stops to ask the user something is noticed
- * soon, since `t3_thread_wait` only returns on a terminal run.
- */
+// Older servers omit waitingForInput, so keep short slices until the server confirms support.
 const WAIT_SLICE_MS = 15_000;
+const EVENT_WAIT_MS = 45_000;
 const WAKE_GRACE_MS = 10_000;
 const WAKE_POLL_MS = 500;
 const TERMINAL_RUN_STATUSES = new Set<OrchestratorMcpThreadRun["status"]>([
@@ -829,6 +827,7 @@ export const waitForRun = Effect.fn("cli.thread.waitForRun")(function* (
   runId: RunId,
   followWakes = false,
 ) {
+  let sliceMs = WAIT_SLICE_MS;
   const waitSlice = (timeoutMs: number, untilDelegatedWorkSettled?: true) =>
     tools.call(
       "t3_thread_wait",
@@ -836,6 +835,7 @@ export const waitForRun = Effect.fn("cli.thread.waitForRun")(function* (
         threadId,
         runId,
         timeoutMs,
+        stopOnInput: true,
         ...(untilDelegatedWorkSettled ? { untilDelegatedWorkSettled } : {}),
       },
       OrchestratorMcpThreadWaitResult,
@@ -849,8 +849,11 @@ export const waitForRun = Effect.fn("cli.thread.waitForRun")(function* (
     }) satisfies WaitOutcome;
   const ownRun = Effect.gen(function* () {
     while (true) {
-      const waited = yield* waitSlice(WAIT_SLICE_MS);
+      const waited = yield* waitSlice(sliceMs);
+      if (waited.waitingForInput) return { type: "needs_input" } satisfies WaitOutcome;
+      if (waited.waitingForInput === false) sliceMs = EVENT_WAIT_MS;
       if (!waited.timedOut) return ended(waited);
+      if (waited.waitingForInput === false) continue;
       // A pending request on this run, or on an earlier run this one is queued
       // behind, blocks it until someone answers.
       const { thread } = yield* tools.call(
@@ -862,7 +865,9 @@ export const waitForRun = Effect.fn("cli.thread.waitForRun")(function* (
         // The count is thread-wide: if this run ended since the slice, the
         // request belongs to a later run.
         const recheck = yield* waitSlice(1);
-        return recheck.timedOut ? ({ type: "needs_input" } satisfies WaitOutcome) : ended(recheck);
+        return recheck.timedOut || recheck.waitingForInput
+          ? ({ type: "needs_input" } satisfies WaitOutcome)
+          : ended(recheck);
       }
     }
   });
@@ -882,7 +887,9 @@ export const waitForRun = Effect.fn("cli.thread.waitForRun")(function* (
   });
   let workOutlivedRun = false;
   while (true) {
-    const waited = yield* waitSlice(WAIT_SLICE_MS, true);
+    const waited = yield* waitSlice(sliceMs, true);
+    if (waited.waitingForInput) return { type: "needs_input" } satisfies WaitOutcome;
+    if (waited.waitingForInput === false) sliceMs = EVENT_WAIT_MS;
     // `resultRun` is the thread's latest finished run, whoever sent it.
     const result = waited.timedOut ? undefined : waited.resultRun;
     // A later run can submit the result the asked run owes, so read it again.
@@ -905,6 +912,7 @@ export const waitForRun = Effect.fn("cli.thread.waitForRun")(function* (
       return settled;
     }
     workOutlivedRun = true;
+    if (waited.waitingForInput === false) continue;
     const { thread } = yield* tools.call(
       "t3_thread_read",
       { threadId, limit: 1, runLimit: 1 },
@@ -1116,7 +1124,15 @@ const threadListCommand = Command.make("list", {
         while (cursor !== null) {
           const page: OrchestratorMcpThreadListResult = yield* tools.call(
             "t3_thread_list",
-            { projectId: project.id, includeSubagents: true, limit: 100, cursor },
+            {
+              projectId: project.id,
+              // Older servers need includeSubagents to return tasks delegated by peers.
+              includeSubagents: true,
+              excludeLocalSubagents: true,
+              ...(flags.json ? { includeAllPullRequests: true } : {}),
+              limit: 100,
+              cursor,
+            },
             OrchestratorMcpThreadListResult,
           );
           threads.push(

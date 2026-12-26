@@ -958,7 +958,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     passes.withPermit(inBackgroundVcs(effect));
 
   // Each trigger names its own span.
-  const pass = Effect.fnUntraced(function* (trigger: "sweep" | "checks" | { pullRequest: string }) {
+  const pass = Effect.fnUntraced(function* (trigger: "sweep" | "checks" | ReadonlySet<string>) {
     if (
       trigger === "checks" &&
       !lastReads.values().some((read) => read.pendingChecks !== undefined)
@@ -970,7 +970,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     const targets = threads.flatMap((thread) =>
       visibleThreadPullRequests(thread.pullRequests ?? []).flatMap((link) =>
         link.watch === undefined ||
-        (typeof trigger === "object" && threadPullRequestKeyOf(link) !== trigger.pullRequest)
+        (typeof trigger === "object" && !trigger.has(threadPullRequestKeyOf(link)))
           ? []
           : [{ thread, link, watch: link.watch }],
       ),
@@ -1090,30 +1090,39 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
 
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);
 
-  const readOnChange = (pullRequest: string) =>
-    pass({ pullRequest }).pipe(
-      Effect.catchCause(logFailure("pull request watch change read failed", { pullRequest })),
-      Effect.withSpan("PullRequestWatchReactor.readOnChange"),
-    );
+  const readOnChange = (keys: ReadonlySet<string>) =>
+    keys.size === 0
+      ? Effect.void
+      : pullRequests
+          .withSharedProjectReads(pass(keys))
+          .pipe(
+            Effect.catchCause(
+              logFailure("pull request watch change read failed", { count: keys.size }),
+            ),
+            Effect.withSpan("PullRequestWatchReactor.readOnChange"),
+          );
 
   // A full read, since an unchanged fingerprint or snapshot would otherwise skip the detail.
   const readThreadWatches = (threadId: ThreadId) =>
     projections.getThreadsWithPullRequests(threadId).pipe(
-      Effect.flatMap((threads) =>
-        Effect.forEach(
-          threads.flatMap((thread) =>
-            visibleThreadPullRequests(thread.pullRequests ?? [])
-              .filter((link) => link.watch !== undefined)
-              .map((link) => [thread.projectId, threadPullRequestKeyOf(link)] as const),
-          ),
-          ([projectId, pullRequest]) =>
-            // After any pass in flight, which could record a read from before the merge.
-            passes
-              .withPermit(Effect.sync(() => lastReads.delete(`${projectId} ${pullRequest}`)))
-              .pipe(Effect.andThen(readOnChange(pullRequest))),
-          { discard: true },
-        ),
-      ),
+      Effect.flatMap((threads) => {
+        const keys = new Set<string>();
+        // Forget pre-merge fingerprints after the current pass, then refresh the stack together.
+        return passes
+          .withPermit(
+            Effect.sync(() => {
+              for (const thread of threads) {
+                for (const link of visibleThreadPullRequests(thread.pullRequests ?? [])) {
+                  if (link.watch === undefined) continue;
+                  const key = threadPullRequestKeyOf(link);
+                  keys.add(key);
+                  lastReads.delete(`${thread.projectId} ${key}`);
+                }
+              }
+            }),
+          )
+          .pipe(Effect.andThen(() => readOnChange(keys)));
+      }),
       Effect.catchCause(logFailure("pull request watch read after a merge failed", { threadId })),
     );
 
@@ -1203,7 +1212,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
             feed.pipe(
               // A review sends an event per comment; those landing during a read make one more.
               Stream.buffer({ capacity: 1, strategy: "sliding" }),
-              Stream.runForEach(() => readOnChange(pullRequest)),
+              Stream.runForEach(() => readOnChange(new Set([pullRequest]))),
             ),
           ),
         );
@@ -1222,7 +1231,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
             ? []
             : [threadPullRequestKeyOf(link)],
         );
-        return Effect.forEach(new Set(unread), readOnChange, { discard: true });
+        return readOnChange(new Set(unread));
       }).pipe(Effect.catchCause(logFailure("pull request watch event stream failed", {}))),
     );
     yield* forkParked(

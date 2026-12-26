@@ -101,6 +101,9 @@ it.effect("list includes delegated threads across pages and still leaves out sub
             },
           });
         if (tool === "t3_thread_list") {
+          assert.equal(args.excludeLocalSubagents, true);
+          assert.equal(args.includeAllPullRequests, true);
+          // Simulate a peer that ignores the new filters.
           const all = args.includeSubagents ? [root, subagent, delegated] : [root];
           const cursor = Number(args.cursor);
           return Effect.succeed({
@@ -721,6 +724,25 @@ const scriptedTools = (script: Record<string, Array<unknown>>) => {
   return { tools: { call } satisfies ThreadTools, calls };
 };
 
+it.effect("--wait uses input notifications without reading the timeline between slices", () =>
+  Effect.gen(function* () {
+    const { tools, calls } = scriptedTools({
+      t3_thread_wait: [
+        { threadId, runId, status: "queued", timedOut: true, waitingForInput: false },
+        { threadId, runId, status: "queued", timedOut: false, waitingForInput: true },
+      ],
+    });
+    assert.deepStrictEqual(yield* waitForRun(tools, threadId, runId), { type: "needs_input" });
+    assert.deepStrictEqual(
+      calls.map((call) => call.args),
+      [
+        { threadId, runId, stopOnInput: true, timeoutMs: 15_000 },
+        { threadId, runId, stopOnInput: true, timeoutMs: 45_000 },
+      ],
+    );
+  }),
+);
+
 it.effect("--wait follows the sent run to its continuation's terminal status", () =>
   Effect.gen(function* () {
     const continuation = RunId.make("run-2");
@@ -738,8 +760,8 @@ it.effect("--wait follows the sent run to its continuation's terminal status", (
     assert.deepStrictEqual(
       calls.filter((entry) => entry.tool === "t3_thread_wait").map((entry) => entry.args),
       [
-        { threadId, runId, timeoutMs: 15_000 },
-        { threadId, runId, timeoutMs: 15_000 },
+        { threadId, runId, stopOnInput: true, timeoutMs: 15_000 },
+        { threadId, runId, stopOnInput: true, timeoutMs: 15_000 },
       ],
     );
   }),
@@ -784,8 +806,8 @@ it.effect("--wait lasts until background work the agent waits on wakes it and th
     assert.deepStrictEqual(
       calls.filter((entry) => entry.tool === "t3_thread_wait").map((entry) => entry.args),
       [
-        { threadId, runId, timeoutMs: 15_000 },
-        { threadId, runId, timeoutMs: 15_000, untilDelegatedWorkSettled: true },
+        { threadId, runId, stopOnInput: true, timeoutMs: 15_000 },
+        { threadId, runId, stopOnInput: true, timeoutMs: 15_000, untilDelegatedWorkSettled: true },
       ],
     );
     assert.deepStrictEqual(outcome, {

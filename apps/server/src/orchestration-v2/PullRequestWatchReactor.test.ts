@@ -1685,6 +1685,61 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       }),
   );
 
+  it.effect("reads both watches reopened by one push in one shared pass", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { threadId, key } = yield* createWatchedThread("batch");
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.watch",
+        threadId,
+        ...key,
+        number: 8,
+        watching: true,
+        commandId: CommandId.make("batch-second"),
+        link: { url: "https://github.com/pingdotgg/t3code/pull/8", source: "agent" },
+      });
+      const following = yield* Deferred.make<void>();
+      const reads = yield* Queue.unbounded<number>();
+      let pass = 0;
+      const reactor = yield* PullRequestWatchReactor.makeFromSource.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            layerWatchSource({
+              withSharedProjectReads: (effect) =>
+                Effect.sync(() => ++pass).pipe(Effect.andThen(effect)),
+              changes: () => Deferred.succeed(following, undefined).pipe(Effect.as(Stream.never)),
+              detail: ({ number }) =>
+                Queue.offer(reads, number).pipe(
+                  Effect.as(
+                    watchedPullRequestDetail({
+                      projectId: ProjectId.make(`${threadId}-project`),
+                      number,
+                      at: "2026-10-02T12:00:00.000Z",
+                    }),
+                  ),
+                ),
+            }),
+          ),
+        ),
+      );
+      yield* reactor.start();
+      yield* Deferred.await(following);
+      yield* Queue.clear(reads);
+      const before = pass;
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request-watch.checks-reopen",
+        threadId,
+        afterPush: true,
+        commandId: CommandId.make("batch-push"),
+      });
+      const refreshed = [yield* Queue.take(reads), yield* Queue.take(reads)];
+      assert.deepEqual(refreshed.toSorted(), [7, 8]);
+      assert.equal(pass - before, 1);
+    }),
+  );
+
   it.effect("keeps an agent's own merge known until the read that ends its watch silently", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

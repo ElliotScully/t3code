@@ -62,6 +62,7 @@ import {
 import { endedNote } from "../../../sourceControl/mergedListPage.ts";
 import { sourceControlDefinitions } from "../../../sourceControl/sourceControlDefinitions.ts";
 import {
+  pullRequestListPosition,
   normalizeThreadPullRequestKey,
   resolveThreadPullRequestChains,
   threadPullRequestKeyOf,
@@ -292,14 +293,6 @@ function entryOf(
 }
 
 const PULL_REQUEST_LIST_PAGE_SIZE = 50;
-
-// A total order that survives unlinking: the cursor names a position, not an index, so removing
-// PRs already returned cannot skip later ones. PRs linked in one call share `linkedAt`.
-function pullRequestListPosition(link: ThreadPullRequestLink): string {
-  return [link.linkedAt, link.host, link.repository, String(link.number).padStart(10, "0")].join(
-    " ",
-  );
-}
 
 function listThreadPullRequests(
   thread: Pick<OrchestrationV2ThreadShell, "pullRequests">,

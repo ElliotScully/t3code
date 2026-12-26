@@ -4770,6 +4770,45 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
       }),
   });
 
+  it.effect("expands linked stacks in one thread page and leaves large stacks pageable", () => {
+    const threads = [8, 21].map((size) => ({
+      ...shell("thread:links-" + size, "project:links", false),
+      pullRequests: Array.from({ length: size }, (_, i) => ({
+        host: "github.com",
+        repository: "acme/app",
+        number: size - i,
+        url: "https://github.com/acme/app/pull/" + (size - i),
+        source: "agent" as const,
+        linkedAt: "2026-01-01T00:00:00Z",
+        snapshot: null,
+        stack: null,
+      })),
+    }));
+    const linked = layerOrchestratorMcp({
+      wrapThreads: (real) =>
+        ThreadManagementService.ThreadManagementService.of({
+          ...real,
+          listActiveThreadPage: activePage(threads),
+          getShellSnapshot: () => Effect.succeed(makeShellSnapshot(threads)),
+        }),
+    });
+    return Effect.gen(function* () {
+      const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const normal = yield* mcp.listThreads(client, { allProjects: true });
+      assert.lengthOf(normal.threads[0]!.pullRequests!, 5);
+      const page = yield* mcp.listThreads(client, {
+        allProjects: true,
+        includeAllPullRequests: true,
+      });
+      assert.deepEqual(
+        page.threads[0]!.pullRequests!.map((pr) => pr.number),
+        [1, 2, 3, 4, 5, 6, 7, 8],
+      );
+      assert.lengthOf(page.threads[1]!.pullRequests!, 5);
+      assert.equal(page.threads[1]!.pullRequestCount, 21);
+    }).pipe(Effect.provide(linked));
+  });
+
   it.effect("keeps workflow steps out of filtered thread lists", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

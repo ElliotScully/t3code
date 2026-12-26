@@ -211,6 +211,7 @@ export interface ThreadManagementSendResult {
 }
 
 export interface ThreadManagementWaitInput {
+  readonly stopOnInput?: boolean;
   readonly questionCursor?: string;
   readonly projectId: ProjectId;
   readonly threadId: ThreadId;
@@ -232,6 +233,7 @@ export interface ThreadManagementWaitInput {
 }
 
 export interface ThreadManagementWaitResult {
+  readonly waitingForInput?: boolean;
   readonly pendingQuestionRequestIds?: ReadonlyArray<RuntimeRequestId>;
   readonly threadId: ThreadId;
   readonly run: OrchestrationV2Run | null;
@@ -1652,6 +1654,16 @@ const make = Effect.gen(function* () {
           return { ...current, settled: true, resultRun: undefined, pendingQuestionRequestIds };
         }
       }
+      // A request on an earlier turn can block a queued run. Prefer a finished
+      // result when a later turn has already started asking its own questions.
+      if (input.stopOnInput && (!current.settled || (delegated && !delegated.resultRun))) {
+        const { runtimeRequests } = yield* getProjectThreadRecords(input, ["runtimeRequests"], {
+          runtimeRequestStatuses: ["pending"],
+        });
+        if (runtimeRequests.length > 0) {
+          return { ...current, settled: true, waitingForInput: true, resultRun: undefined };
+        }
+      }
       if (!delegated) return { ...current, resultRun: undefined };
       return {
         ...current,
@@ -1663,6 +1675,7 @@ const make = Effect.gen(function* () {
       threadId: input.threadId,
       run: current.run,
       timedOut: !current.settled,
+      ...("waitingForInput" in current ? { waitingForInput: true } : {}),
       ...("pendingQuestionRequestIds" in current
         ? { pendingQuestionRequestIds: current.pendingQuestionRequestIds }
         : {}),
@@ -1702,7 +1715,9 @@ const make = Effect.gen(function* () {
           [
             "run.updated",
             "thread.deleted",
-            ...(input.questionCursor === undefined && !untilDelegatedWorkSettled
+            ...(input.questionCursor === undefined &&
+            !untilDelegatedWorkSettled &&
+            !input.stopOnInput
               ? []
               : (["runtime-request.updated"] as const)),
             ...(input.untilOutput === true ? (["run.output-submitted"] as const) : []),

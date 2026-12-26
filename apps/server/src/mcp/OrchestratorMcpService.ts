@@ -105,6 +105,7 @@ import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import { fileChangeOperation } from "@t3tools/shared/toolActivity";
 import {
+  pullRequestListPosition,
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
 } from "../sourceControl/threadPullRequests.ts";
@@ -1108,6 +1109,7 @@ function threadBackgroundWork(
 function threadPullRequests(
   links: OrchestrationV2ThreadShell["pullRequests"],
   includeLinks = true,
+  includeAll = false,
 ): Pick<
   OrchestratorMcpThreadListItem,
   "pullRequests" | "pullRequestCount" | "openPullRequestCount"
@@ -1117,24 +1119,34 @@ function threadPullRequests(
   const open = visible.filter(
     (link) => link.snapshot?.state !== "merged" && link.snapshot?.state !== "closed",
   );
+  // Keep the usual preview when complete. For larger stacks the CLI still pages by cursor.
+  const expand =
+    includeAll &&
+    visible.length <= 20 &&
+    (open.length !== visible.length || open.length > THREAD_PULL_REQUEST_PREVIEW_LIMIT);
+  const selected = expand
+    ? visible
+        .map((link) => ({ link, position: pullRequestListPosition(link) }))
+        .toSorted((a, b) => (a.position < b.position ? -1 : 1))
+        .map(({ link }) => link)
+    : open
+        .toSorted(
+          (left, right) =>
+            Number(right.watch !== undefined) - Number(left.watch !== undefined) ||
+            threadPullRequestUpdatedAtMs(right) - threadPullRequestUpdatedAtMs(left),
+        )
+        .slice(0, THREAD_PULL_REQUEST_PREVIEW_LIMIT);
   return {
-    pullRequests: open
-      .toSorted(
-        (left, right) =>
-          Number(right.watch !== undefined) - Number(left.watch !== undefined) ||
-          threadPullRequestUpdatedAtMs(right) - threadPullRequestUpdatedAtMs(left),
-      )
-      .slice(0, THREAD_PULL_REQUEST_PREVIEW_LIMIT)
-      .map((link) => ({
-        host: normalizeThreadPullRequestKey(link).host,
-        repository: link.repository,
-        number: link.number,
-        url: link.url,
-        source: link.source,
-        state: link.snapshot?.state ?? null,
-        watching: link.watch !== undefined,
-        watchStartedAt: link.watch?.startedAt ?? null,
-      })),
+    pullRequests: selected.map((link) => ({
+      host: normalizeThreadPullRequestKey(link).host,
+      repository: link.repository,
+      number: link.number,
+      url: link.url,
+      source: link.source,
+      state: link.snapshot?.state ?? null,
+      watching: link.watch !== undefined,
+      watchStartedAt: link.watch?.startedAt ?? null,
+    })),
     pullRequestCount: visible.length,
     openPullRequestCount: open.length,
   };
@@ -1161,6 +1173,7 @@ function listItemFromShell(
   scope: McpInvocationScope,
   shell: OrchestrationV2ThreadShell,
   nowMs: number,
+  includeAll = false,
 ): OrchestratorMcpThreadListItem {
   return {
     threadId: shell.id,
@@ -1176,7 +1189,7 @@ function listItemFromShell(
     runtimeMode: shell.runtimeMode,
     interactionMode: shell.interactionMode,
     linkedPullRequest: shell.linkedPullRequest ?? null,
-    ...threadPullRequests(shell.pullRequests),
+    ...threadPullRequests(shell.pullRequests, true, includeAll),
     ...threadSettlement(shell),
     ...threadSnooze(shell, nowMs),
     pinned: shell.pinnedAt != null,
@@ -4213,7 +4226,12 @@ const make = Effect.gen(function* () {
         input.snoozed === undefined;
       const listing = unfiltered
         ? yield* threadManagement
-            .listActiveThreadPage({ projectId, cursor, limit })
+            .listActiveThreadPage({
+              projectId,
+              cursor,
+              limit,
+              ...(input.excludeLocalSubagents ? { excludeLocalSubagents: true } : {}),
+            })
             .pipe(Effect.mapError(listFailure))
         : yield* threadManagement
             .listProjectThreads({
@@ -4260,6 +4278,10 @@ const make = Effect.gen(function* () {
         const candidates = listing
           .filter(
             (thread) =>
+              !input.excludeLocalSubagents || thread.lineage.relationshipToParent !== "subagent",
+          )
+          .filter(
+            (thread) =>
               input.settled === undefined || threadSettlement(thread).settled === input.settled,
           )
           .filter(
@@ -4290,7 +4312,11 @@ const make = Effect.gen(function* () {
       }
       const currentThreadId = parent?.thread.id ?? null;
       const rows = page.map((shell) =>
-        threadListRowFor(scope, projectId, listItemFromShell(scope, shell, nowMs)),
+        threadListRowFor(
+          scope,
+          projectId,
+          listItemFromShell(scope, shell, nowMs, input.includeAllPullRequests),
+        ),
       );
       const kept = threadListRowsWithinBudget({ projectId, currentThreadId, total }, rows);
       // A page cut short for size resumes at the first thread left out.
@@ -4587,6 +4613,7 @@ const make = Effect.gen(function* () {
           projectId: target.thread.projectId,
           threadId: input.threadId,
           ...(input.runId === undefined ? {} : { runId: input.runId }),
+          ...(input.stopOnInput === true ? { stopOnInput: true } : {}),
           ...(scope.questionCursor !== undefined ? { questionCursor: scope.questionCursor } : {}),
           timeoutMs,
           ...(input.untilDelegatedWorkSettled === true ? { untilDelegatedWorkSettled: true } : {}),
@@ -4634,6 +4661,7 @@ const make = Effect.gen(function* () {
           ? {}
           : { pendingQuestionRequestIds: result.pendingQuestionRequestIds }),
         timedOut: result.timedOut,
+        ...(input.stopOnInput ? { waitingForInput: result.waitingForInput === true } : {}),
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
         ...(result.resultRun === undefined
           ? {}

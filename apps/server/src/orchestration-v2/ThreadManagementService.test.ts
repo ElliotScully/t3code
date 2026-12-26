@@ -11,6 +11,7 @@ import {
   ProviderThreadId,
   ProviderTurnId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
@@ -590,6 +591,58 @@ it.effect(
       expect(waited.run?.status).toBe("completed");
     }).pipe(Effect.provide(layer));
   },
+);
+
+it.effect("waitForThread wakes for input during a run and on reconnect", () =>
+  Effect.gen(function* () {
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const sink = yield* EventSink.EventSinkV2;
+    const now = yield* DateTime.now;
+    const thread = makeThread(ThreadId.make("thread:input"), now);
+    const run = makeRun(thread.id, RunId.make("active"), now, { status: "running" });
+    yield* sink.write({
+      events: [threadCreatedEvent("thread", thread), runEvent("active", "run.created", run)],
+    });
+    const wait = threads.waitForThread({
+      threadId: thread.id,
+      projectId: thread.projectId,
+      runId: run.id,
+      stopOnInput: true,
+      timeoutMs: 45000,
+    });
+    const listening = yield* Effect.forkChild(wait);
+    yield* TestClock.adjust(0);
+    yield* sink.write({
+      events: [
+        {
+          type: "runtime-request.updated",
+          id: EventId.make("question"),
+          threadId: thread.id,
+          runId: run.id,
+          occurredAt: now,
+          payload: {
+            id: RuntimeRequestId.make("request"),
+            nodeId: NodeId.make("node"),
+            providerTurnId: ProviderTurnId.make("turn"),
+            nativeRequestRef: null,
+            kind: "user_input",
+            status: "pending",
+            responseCapability: {
+              type: "live",
+              providerSessionId: ProviderSessionId.make("session"),
+            },
+            createdAt: now,
+            resolvedAt: null,
+          },
+        },
+      ],
+    });
+    yield* TestClock.adjust(0);
+    for (const result of [yield* Fiber.join(listening), yield* wait]) {
+      expect(result.waitingForInput).toBe(true);
+      expect(result.timedOut).toBe(false);
+    }
+  }).pipe(Effect.provide(makeLayer())),
 );
 
 /** A queued message that Send now moved into the running turn, and named waits on it. */
