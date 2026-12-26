@@ -1,3 +1,4 @@
+import { completionSchedule } from "../../../scheduledTasks/watchDetect.ts";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
@@ -125,7 +126,11 @@ const handlers = {
           }
           const scope = yield* McpInvocationContext.McpInvocationContext;
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.scheduleTask(scope, { ...input, prompt, schedule });
+          return yield* service.scheduleTask(scope, {
+            ...input,
+            prompt,
+            schedule: completionSchedule(schedule),
+          });
         }),
       // A scheduled run starts long after its caller, with nothing to carry the link.
       { refused: "schedule tasks in this environment" },
@@ -149,7 +154,7 @@ const handlers = {
             scheduledTaskId,
             prompt,
             title,
-            schedule,
+            schedule: schedule === undefined ? undefined : completionSchedule(schedule),
             enabled,
             freshSession,
             bindToCurrentThread,

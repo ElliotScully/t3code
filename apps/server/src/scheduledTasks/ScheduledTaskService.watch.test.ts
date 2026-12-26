@@ -27,7 +27,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as CommandWatcher from "./CommandWatcher.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 import { ensureWatchStateTable, loadWatchState, saveWatchState } from "./watchState.ts";
-import { EMPTY_WATCH_STATE } from "./watchDetect.ts";
+import { completionSchedule, EMPTY_WATCH_STATE } from "./watchDetect.ts";
 
 const PROJECT = "project-watch";
 const THREAD = "thread-watch";
@@ -166,6 +166,37 @@ const withWatchService = <A, E>(
       });
     }).pipe(Effect.provide(ScheduledTaskService.layer.pipe(Layer.provide(dependencies))));
   }).pipe(Effect.provide(SqlitePersistence.layerMemory));
+
+it.effect.each(["done", "failed", "cancelled", "expired"])(
+  "delivers an already finished pool job once (%s)",
+  (state) =>
+    withWatchService(({ service, prompts, nextPoll, respond }) =>
+      Effect.gen(function* () {
+        const { task } = yield* service.upsert(
+          yield* decodeInput({
+            ...watchInput,
+            prompt: "Job completed {{value}}",
+            schedule: completionSchedule({ type: "pool_job", jobId: "ab0123456789abcd" }),
+          }),
+        );
+        const first = yield* nextPoll("5 seconds");
+        assert.include(first.args.at(-1)!, "wait ab0123456789abcd --minutes 0");
+        if (state === "done") {
+          yield* respond({ stdout: JSON.stringify({ state: "running" }) });
+          yield* nextPoll();
+          assert.lengthOf(yield* Ref.get(prompts), 0);
+        }
+        yield* respond({ stdout: JSON.stringify({ state }) });
+        yield* TestClock.adjust("2 minutes");
+        const sent = yield* Ref.get(prompts);
+        assert.lengthOf(sent, 1);
+        assert.include(sent[0]!, state);
+        const saved = (yield* service.list()).tasks.find((t) => t.id === task.id);
+        assert.equal(saved?.enabled, false);
+        assert.equal(saved?.nextRunAt, null);
+      }),
+    ),
+);
 
 it.effect("polls without a model and runs the prompt only for new items", () =>
   withWatchService(({ service, sql, prompts, secrets, nextPoll, respond }) =>

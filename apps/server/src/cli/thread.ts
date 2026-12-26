@@ -56,7 +56,7 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 const WAIT_SLICE_MS = 15_000;
 const EVENT_WAIT_MS = 45_000;
 const WAKE_GRACE_MS = 10_000;
-const WAKE_POLL_MS = 500;
+const WAKE_INITIAL_POLL_MS = 500;
 const TERMINAL_RUN_STATUSES = new Set<OrchestratorMcpThreadRun["status"]>([
   "completed",
   "failed",
@@ -877,8 +877,12 @@ export const waitForRun = Effect.fn("cli.thread.waitForRun")(function* (
   // A provider records the run that background work wakes only after that
   // work has ended, so the thread briefly looks settled in between.
   const wakeRunRecorded = Effect.gen(function* () {
-    for (let waited = 0; waited < WAKE_GRACE_MS; waited += WAKE_POLL_MS) {
-      yield* Effect.sleep(WAKE_POLL_MS);
+    let delay = WAKE_INITIAL_POLL_MS;
+    for (let remaining = WAKE_GRACE_MS; remaining > 0;) {
+      const step = Math.min(remaining, delay);
+      yield* Effect.sleep(step);
+      remaining -= step;
+      delay = Math.min(2_000, delay * 2);
       const after = yield* runsAfter(tools, threadId, finalRunId);
       if (after.sent) return false;
       if (after.later.length > 0) return true;

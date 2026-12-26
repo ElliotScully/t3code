@@ -1,6 +1,10 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The baseline key needs a deterministic digest.
 import * as NodeCrypto from "node:crypto";
-import type { ScheduledTaskWatchSchedule } from "@t3tools/contracts/scheduledTask";
+import type { OrchestratorMcpSaveScheduledTaskInput } from "@t3tools/contracts/orchestratorMcp";
+import type {
+  ScheduledTaskUpsertSchedule,
+  ScheduledTaskWatchSchedule,
+} from "@t3tools/contracts/scheduledTask";
 
 import { findFailedFilter } from "./webhookFilter.ts";
 import { lookupPath, renderUntrustedTemplate } from "./webhookTemplate.ts";
@@ -42,13 +46,14 @@ export type WatchDetection =
   | { readonly _tag: "Invalid"; readonly error: string };
 
 /** Edits to anything that changes what a poll compares reset the baseline; timeout and env do not. */
-function watchConfigKey(schedule: ScheduledTaskWatchSchedule): string {
+export function watchConfigKey(schedule: ScheduledTaskWatchSchedule): string {
   const key = JSON.stringify([
     schedule.command,
     schedule.mode,
     schedule.path ?? "",
     schedule.mode === "items" ? (schedule.idPath ?? "id") : "",
     schedule.filters ?? [],
+    ...(schedule.onceOnMatch ? ["onceOnMatch"] : []),
   ]);
   return NodeCrypto.createHash("sha256").update(key).digest("hex");
 }
@@ -91,7 +96,7 @@ function passesFilters(schedule: ScheduledTaskWatchSchedule, subject: unknown): 
 
 /**
  * Compares one poll's stdout with the stored state. The first poll for a config records a baseline
- * and never fires. Items mode fires for unseen ids that pass every filter; value mode fires when the
+ * unless a one-shot value watch matches immediately. Items mode fires for unseen ids that pass every filter; value mode fires when the
  * selected value changes and the new value passes every filter.
  */
 export function detectWatchChange(
@@ -121,12 +126,14 @@ export function detectWatchChange(
     const value = parsed.ok ? (lookupPath(parsed.value, path) ?? null) : stdout;
     const serialized = canonicalJson(value);
     const state: WatchState = { ...recovered, lastValue: serialized, seenIds: [] };
-    if (!hasBaseline) return { _tag: "Baseline", state };
-    if (previous.lastValue === serialized || !passesFilters(schedule, value)) {
+    if (!hasBaseline && !schedule.onceOnMatch) return { _tag: "Baseline", state };
+    if ((hasBaseline && previous.lastValue === serialized) || !passesFilters(schedule, value)) {
       return { _tag: "Unchanged", state };
     }
     const prior =
-      previous.lastValue === null ? { ok: false as const } : parseJson(previous.lastValue);
+      !hasBaseline || previous.lastValue === null
+        ? { ok: false as const }
+        : parseJson(previous.lastValue);
     return {
       _tag: "Changed",
       state,
@@ -217,4 +224,21 @@ export function watchFailurePrompt(title: string, error: string, frameId: string
 
 export function watchRecoveryNotice(title: string, failures: number): string {
   return `The command watcher "${title}" recovered after ${failures} failed polls.`;
+}
+
+// The pool CLI returns 1 for a failed job and 2 while pending. Only a
+// terminal state is actionable. Never copy job output or command lines into the prompt.
+export function completionSchedule(
+  schedule: NonNullable<OrchestratorMcpSaveScheduledTaskInput["schedule"]>,
+): ScheduledTaskUpsertSchedule {
+  if (schedule.type !== "pool_job") return schedule;
+  return {
+    type: "watch",
+    everyMs: 60_000,
+    mode: "value",
+    onceOnMatch: true,
+    path: "state",
+    command: `"$HOME/.local/bin/pool" wait ${schedule.jobId} --minutes 0 || test "$?" -le 2`,
+    filters: [{ path: ".", op: "in", value: ["done", "failed", "cancelled", "expired"] }],
+  };
 }

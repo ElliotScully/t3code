@@ -794,9 +794,11 @@ export const MergePullRequestResult = Schema.Struct({
 export type MergePullRequestResult = typeof MergePullRequestResult.Type;
 
 const ReadPullRequestTool = Tool.make("pull_request_read", {
-  description: "PR state and check counts.",
+  description: "PR state and check counts. Pass the full PR url when the project has no remote.",
   parameters: Schema.Struct({
     ...ThreadPullRequestInput.fields,
+    url: PullRequestTargetInput.fields.url,
+    host: PullRequestTargetInput.fields.host,
     include: Schema.optional(
       Schema.Array(PullRequestReadSection).annotate({
         description: "threads: unresolved. artifacts: GitHub metadata. diff: a file when large.",

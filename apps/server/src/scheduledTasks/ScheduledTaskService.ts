@@ -116,6 +116,7 @@ import {
   detectWatchChange,
   recordWatchFailure,
   renderWatchPrompt,
+  watchConfigKey,
   watchFailurePrompt,
   watchRecoveryNotice,
 } from "./watchDetect.ts";
@@ -139,6 +140,7 @@ const directRunCommandIds = (taskId: ScheduledTaskId, startedAt: DateTime.DateTi
   ["scheduled", "manual"].map(
     (trigger) => `scheduled-task:${directRunFireKey(taskId, startedAt, trigger)}`,
   );
+const sameTrigger = Schema.toEquivalence(ScheduledTask.fields.schedule);
 const isScheduledTaskError = Schema.is(ScheduledTaskError);
 const isOrchestratorDispatchError = Schema.is(OrchestratorDispatchError);
 const isThreadLaunchError = Schema.is(ThreadLaunchService.ThreadLaunchError);
@@ -181,7 +183,7 @@ type RunSource =
       readonly prompt: string;
       readonly dispatched: Ref.Ref<boolean>;
     }
-  | { readonly _tag: "watch"; readonly prompt: string };
+  | { readonly _tag: "watch"; readonly prompt: string; readonly finalMatch: boolean };
 
 interface WebhookOrigin {
   readonly relayHookBaseUrl: string | null;
@@ -1713,7 +1715,10 @@ export const layer = Layer.effect(
           trigger === "watch" &&
           (!active.enabled ||
             active.schedule.type !== "watch" ||
-            active.createdAt !== task.createdAt)
+            active.createdAt !== task.createdAt ||
+            active.threadId !== task.threadId ||
+            active.prompt !== task.prompt ||
+            !sameTrigger(active.schedule, task.schedule))
         ) {
           return { task: active, threadId: null, dispatchFailed: false };
         }
@@ -1739,10 +1744,14 @@ export const layer = Layer.effect(
 
         yield* notifyChanged;
 
+        // Retrying a completion after losing its acknowledgement must replay
+        // the same command. Other watcher changes keep distinct delivery ids.
         const fireKey =
-          webhook === undefined
-            ? directRunFireKey(active.id, startedAt, trigger)
-            : `${active.id}:webhook:${webhook.deliveryId}`;
+          source._tag === "watch" && source.finalMatch && active.schedule.type === "watch"
+            ? `${active.id}:match:${active.createdAt}:${active.threadId ?? "new"}:${watchConfigKey(active.schedule)}`
+            : webhook === undefined
+              ? directRunFireKey(active.id, startedAt, trigger)
+              : `${active.id}:webhook:${webhook.deliveryId}`;
         const commandId = CommandId.make(`scheduled-task:${fireKey}`);
         const messageId = MessageId.make(`scheduled-task-message:${fireKey}`);
         const prompt = webhook?.prompt ?? watchPrompt ?? active.prompt;
@@ -1877,12 +1886,21 @@ export const layer = Layer.effect(
             trigger === "scheduled" || !isSameSchedule(active.schedule, scheduleSource.schedule);
           // A save that pointed the task at another thread mid-run is not refused by this move.
           const movedOff = moved && scheduleSource.threadId === active.threadId;
+          // Commit the stop with the successful delivery. A failure notice or a
+          // rejected dispatch must leave the completion watch armed.
+          const disable =
+            movedOff ||
+            (source._tag === "watch" &&
+              source.finalMatch &&
+              runSucceeded &&
+              active.threadId === scheduleSource.threadId &&
+              sameTrigger(scheduleSource.schedule, active.schedule));
           const completed: ScheduledTask = {
             ...scheduleSource,
-            enabled: scheduleSource.enabled && !movedOff,
+            enabled: scheduleSource.enabled && !disable,
             updatedAt: iso(completedAt),
             lastRunAt: startedAtIso,
-            nextRunAt: movedOff
+            nextRunAt: disable
               ? null
               : nextRunAfterRun(
                   { ...scheduleSource, lastRunAt: startedAtIso },
@@ -1907,7 +1925,7 @@ export const layer = Layer.effect(
             error: lastRunError,
             queued: lastRunQueued,
             startedAtIso,
-            disable: movedOff,
+            disable,
             pendingOutcome: threadId === null ? null : { threadId, messageId },
           });
           let written = false;
@@ -2029,8 +2047,8 @@ export const layer = Layer.effect(
     });
 
     // Sends a watch prompt through the normal run path; true once the thread accepted it.
-    const dispatchWatchPrompt = (task: ScheduledTask, prompt: string) =>
-      runTask(task, { _tag: "watch", prompt }).pipe(
+    const dispatchWatchPrompt = (task: ScheduledTask, prompt: string, finalMatch = false) =>
+      runTask(task, { _tag: "watch", prompt, finalMatch }).pipe(
         Effect.map((run) => run.threadId !== null),
         Effect.catch((cause) =>
           Effect.logWarning("Command watcher dispatch failed", { taskId: task.id, cause }).pipe(
@@ -2096,7 +2114,13 @@ export const layer = Layer.effect(
           ? renderWatchPrompt(task.prompt, detection.change, frameId)
           : null;
       const prompt = [recovery, change].filter((part) => part !== null).join("\n\n");
-      const dispatched = prompt === "" || (yield* dispatchWatchPrompt(task, prompt));
+      const dispatched =
+        prompt === "" ||
+        (yield* dispatchWatchPrompt(
+          task,
+          prompt,
+          change !== null && schedule.mode === "value" && schedule.onceOnMatch === true,
+        ));
       yield* saveWatchState(
         task.id,
         dispatched

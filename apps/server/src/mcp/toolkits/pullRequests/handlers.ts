@@ -820,7 +820,10 @@ const make = Effect.gen(function* () {
     );
 
   /** The thread's checkout, its project, and the PR the input names (default: the branch's). */
-  const locate = Effect.fn("PullRequestsToolkit.locate")(function* (input: ThreadPullRequestInput) {
+  const locate = Effect.fn("PullRequestsToolkit.locate")(function* (
+    input: ThreadPullRequestInput,
+    read?: Pick<PullRequestTargetInput, "host" | "url">,
+  ) {
     const thread = yield* requireThread(PullRequestForgeError, undefined, false);
     const project = yield* projectOf(thread, PullRequestForgeError);
     if (project === undefined) {
@@ -847,12 +850,40 @@ const make = Effect.gen(function* () {
     );
     // A known PR's own URL names its host, which a project without a recognised remote cannot.
     const known = matchedLinks.length === 1 ? matchedLinks[0] : undefined;
+    // Only reads can infer a missing forge from another project. A write must
+    // always resolve against its own checkout or a link on this thread.
+    let host = read?.host;
+    if (
+      read &&
+      !read.url &&
+      !host &&
+      !known &&
+      !projectHost &&
+      input.number !== undefined &&
+      targetRepository
+    ) {
+      const knownProjects = yield* projects
+        .listShells()
+        .pipe(Effect.mapError((cause) => new PullRequestForgeError({ cause })));
+      const hosts = new Set(
+        knownProjects
+          .flatMap((p) => ownPullRequestRepositories(p.repositoryIdentity))
+          .filter(({ key }) => key.repository.toLowerCase() === targetRepository.toLowerCase())
+          .map(({ key }) => key.host.toLowerCase()),
+      );
+      if (hosts.size === 1) host = [...hosts][0];
+    }
     const named =
-      known !== undefined
+      known !== undefined && !read?.url && !host
         ? { url: known.url, repository: known.repository, number: known.number }
-        : { number: input.number, repository: targetRepository };
+        : {
+            number: input.number,
+            repository: input.repository ?? (host ? undefined : targetRepository),
+            ...(host ? { host } : {}),
+            ...(read?.url ? { url: read.url } : {}),
+          };
     const target =
-      input.number === undefined
+      input.number === undefined && !read?.url && !host
         ? yield* branchTarget(thread, project)
         : yield* resolveTarget(named, project);
     const ref: PullRequestRef = {
@@ -1399,7 +1430,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const cursor =
           input.cursor === undefined ? undefined : yield* readCursors.decode(input.cursor);
-        const { thread, project, target, ref } = yield* locate(input);
+        const { thread, project, target, ref } = yield* locate(input, input);
         // A cursor continues the one section it came from, with that read's options.
         const sections: ReadonlyArray<PullRequestReadSection> =
           cursor === undefined

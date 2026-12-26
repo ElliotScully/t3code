@@ -1871,7 +1871,19 @@ const make = Effect.gen(function* () {
     const target: Pick<OrchestrationV2ThreadProjection, "thread"> =
       caller.parent !== undefined && threadId === caller.parent.thread.id
         ? caller.parent
-        : yield* loadTargetThread(scope, threadId);
+        : yield* threadManagement.getThreadRecords(threadId, []).pipe(
+            // A targeted send or wait needs the thread row, not a sidebar snapshot with
+            // pending tasks, counts and summaries. Keep the old diagnostics for misses.
+            Effect.catch(() => loadTargetThread(scope, threadId)),
+          );
+    if (target.thread.deletedAt !== null) {
+      return yield* threadNotFound(
+        threadManagement,
+        scope,
+        threadId,
+        `Thread ${threadId} was not found.`,
+      );
+    }
     return { ...caller, target } as const;
   });
 

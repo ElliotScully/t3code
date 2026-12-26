@@ -1024,7 +1024,18 @@ export const OrchestratorMcpSaveScheduledTaskInput = Schema.Struct({
   ...OrchestratorMcpScheduleTaskInput.fields,
   scheduledTaskId: Schema.optional(ScheduledTaskId),
   prompt: Schema.optional(OrchestratorMcpPrompt),
-  schedule: Schema.optional(OrchestratorMcpSchedule),
+  schedule: Schema.optional(
+    Schema.Union([
+      OrchestratorMcpSchedule,
+      Schema.Struct({
+        type: Schema.Literal("pool_job"),
+        jobId: Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/)),
+      }).annotate({
+        description:
+          "Notify once on compute pool completion. Needs full access. {{value}} is the terminal job state.",
+      }),
+    ]),
+  ),
 });
 export type OrchestratorMcpSaveScheduledTaskInput =
   typeof OrchestratorMcpSaveScheduledTaskInput.Type;

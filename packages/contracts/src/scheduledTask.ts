@@ -286,6 +286,10 @@ export const ScheduledTaskWatchEnvVar = Schema.Struct({
 export type ScheduledTaskWatchEnvVar = typeof ScheduledTaskWatchEnvVar.Type;
 
 const ScheduledTaskWatchFields = {
+  onceOnMatch: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Value mode: run on the first matching value, even on the initial poll, then disable after delivery.",
+  }),
   everyMs: ScheduledTaskIntervalMs,
   command: TrimmedNonEmptyString.check(Schema.isMaxLength(MAX_WATCH_COMMAND_LENGTH)).annotate({
     description: "Shell command run in the project root. Credentials go in `env`, not here.",

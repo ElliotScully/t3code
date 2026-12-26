@@ -107,3 +107,9 @@ change: what it does, which upstream files it touches, and what must survive a m
 ## Fork-only files (always keep the fork's version)
 
 - `.github/workflows/fork-*.yml`, `.github/fork/**`, `scripts/disable-upstream-workflows.sh`
+
+## Tool latency and completion watches
+
+- Preserve CLI list filtering and bounded PR expansion in the MCP contracts, thread CLI, OrchestratorMcpService and ProjectionStore. Keep peer-delegated threads, older-server fallback and paging.
+- ThreadManagementService subscribes to input events for CLI waits. PullRequestWatchReactor batches stack changes. PR read handlers accept explicit hosts and URLs, and infer only unambiguous repository hosts.
+- Keep the pool_job trigger in schedule_task, the value watch's first-match handling and the successful-delivery stop in ScheduledTaskService. Preserve ClaudeAdapter's slow tool diagnostics.

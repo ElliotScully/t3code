@@ -14,3 +14,11 @@ it("refuses a t3_thread_update whose fields do not fit its action", () => {
     true,
   );
 });
+
+it("accepts only pool job identifiers in a completion trigger", () => {
+  const decode = Schema.decodeUnknownExit(OrchestratorToolkit.tools.schedule_task.parametersSchema);
+  const job = (jobId: string) =>
+    decode({ prompt: "Report {{value}}", schedule: { type: "pool_job", jobId } });
+  expect(Exit.isSuccess(job("ab0123456789abcd"))).toBe(true);
+  expect(Exit.isFailure(job("invalid job"))).toBe(true);
+});

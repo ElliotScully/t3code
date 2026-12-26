@@ -1094,6 +1094,40 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
       }),
     );
 
+    it.effect(
+      "reads PRs from a remote-less thread by URL, host, or a unique known repository",
+      () =>
+        Effect.gen(function* () {
+          const asked: PullRequestRef[] = [];
+          const harness = yield* makeHarness({
+            project: makeProject(null),
+            projects: [makeProject()],
+            pullRequests: {
+              detail: (ref) => Effect.sync(() => asked.push(ref)).pipe(Effect.as(detail)),
+              activity: () => Effect.succeed(activity),
+            },
+          });
+          yield* harness.call("pull_request_read", {
+            url: "https://github.com/other/repo/pull/12",
+          });
+          yield* harness.call("pull_request_read", {
+            host: "github.com",
+            repository: "other/repo",
+            number: 13,
+          });
+          yield* harness.call("pull_request_read", { repository: "T3Tools/T3Code", number: 14 });
+          expect(asked.map(({ host, repository, number }) => [host, repository, number])).toEqual([
+            ["github.com", "other/repo", 12],
+            ["github.com", "other/repo", 13],
+            ["github.com", "t3tools/t3code", 14],
+          ]);
+          const missing = yield* harness
+            .call("pull_request_read", { repository: "unknown/repo", number: 15 })
+            .pipe(Effect.flip);
+          expect(missing.message).toContain("no recognised remote");
+        }),
+    );
+
     it.effect("reads a linked PR by number, keeping a recognised project host", () =>
       Effect.gen(function* () {
         const asked: Array<PullRequestRef> = [];

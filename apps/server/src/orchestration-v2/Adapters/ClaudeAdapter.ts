@@ -2975,6 +2975,7 @@ const LISTED_BACKGROUND_TASK_IDS_MAX = 256;
 const CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS = `
 ### Waiting
 
+Batch independent reads together. Run long builds and tests in the background so they do not hold up reads. Use completion notifications instead of sleep loops.
 To wait for background work (not dev servers), call \`t3_background_wait\` before your turn ends. If only the user can end it (sign-in), add \`needsUserAction: true\`.
 `;
 
@@ -11125,6 +11126,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               presentation: toolCall.presentation,
             }),
           );
+          // SDK result delivery can wait behind other calls. Separate that
+          // interval from T3's result handling without logging paths or tool I/O.
+          if (toolCall.toolName === "Read" || toolCall.toolName === "Bash") {
+            const resultMs = DateTime.toEpochMillis(input.completedAt);
+            const elapsedMs = resultMs - DateTime.toEpochMillis(toolCall.startedAt);
+            if (elapsedMs >= 10_000) {
+              yield* Effect.logDebug("orchestration-v2.claude-slow-tool", {
+                tool: toolCall.toolName,
+                elapsedMs,
+                handlingMs: DateTime.toEpochMillis(yield* DateTime.now) - resultMs,
+                otherPending: Math.max(0, input.registry.size - 1),
+              });
+            }
+          }
           input.registry.delete(toolCall.nativeItemId);
         });
 
