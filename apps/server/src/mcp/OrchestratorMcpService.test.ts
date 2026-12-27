@@ -4967,7 +4967,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
         ThreadManagementService.ThreadManagementService.of({
           ...real,
           listActiveThreadPage: activePage(threads),
-          getShellSnapshot: () => Effect.succeed(makeShellSnapshot(threads)),
+          readShellSnapshot: () => Effect.succeed(Effect.succeed(makeShellSnapshot(threads))),
         }),
     });
     return Effect.gen(function* () {
