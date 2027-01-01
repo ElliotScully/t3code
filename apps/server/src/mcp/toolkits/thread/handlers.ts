@@ -647,6 +647,14 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       }
       let command: OrchestrationV2Command;
       switch (input.action) {
+        case "keep_out_of_pins":
+        case "show_under_pin":
+          command = {
+            ...common,
+            type: "thread.metadata.update",
+            keepOutOfPins: input.action === "keep_out_of_pins",
+          };
+          break;
         case "snooze":
           command = {
             ...common,

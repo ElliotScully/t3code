@@ -8427,6 +8427,8 @@
   "9f7959b0f74fd04c": "Redo",
   "57a22d22bafcb893": "Inget svar",
   "58781dc210c29b9b": "Fäst",
+  "ba9940467ff28117": "Visa under fäst tråd",
+  "f58e6856051f55f7": "Visa i den vanliga listan",
   "3627518da68c5083": "Lossa",
   "6cf4ef73b9286a55": [["count", "plural", { "one": [0, " maskin behöver en parkopplingskod"], "other": [0, " maskiner behöver varsin parkopplingskod"] }]],
   "d7e8ecca12b8195f": "Länkade maskiner",

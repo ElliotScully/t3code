@@ -2956,6 +2956,9 @@ export function threadShellFromProjection(
     ...(projection.thread.focusView === undefined
       ? {}
       : { focusView: projection.thread.focusView }),
+    ...(projection.thread.keepOutOfPins === undefined
+      ? {}
+      : { keepOutOfPins: projection.thread.keepOutOfPins }),
     deletedAt: projection.thread.deletedAt,
   };
 }
@@ -3254,6 +3257,9 @@ function shellFromState(input: {
     ...(input.state.thread.focusView === undefined
       ? {}
       : { focusView: input.state.thread.focusView }),
+    ...(input.state.thread.keepOutOfPins === undefined
+      ? {}
+      : { keepOutOfPins: input.state.thread.keepOutOfPins }),
     deletedAt: input.state.thread.deletedAt,
   };
 }

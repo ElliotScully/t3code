@@ -786,6 +786,21 @@ describe("orchestrator MCP toolkit", () => {
             .map(({ threadId }) => threadId),
         ).toEqual([delegated.childThreadId]);
 
+        for (const [action, keepOutOfPins] of [
+          ["keep_out_of_pins", true],
+          ["show_under_pin", false],
+        ] as const) {
+          const result = yield* invoke("t3_thread_organize", { action });
+          expect(result.isError).not.toBe(true);
+          const shell = (yield* orchestrator.getShellSnapshot()).threads.find(
+            (row) => row.id === parentThreadId,
+          );
+          expect(shell?.keepOutOfPins).toBe(keepOutOfPins);
+          expect(
+            (yield* orchestrator.getThreadProjection(parentThreadId)).thread.keepOutOfPins,
+          ).toBe(keepOutOfPins);
+        }
+
         // Archiving detaches the provider session, so it must not land under the caller's own turn.
         const beforeSelfArchive = yield* orchestrator.getThreadProjection(parentThreadId);
         expect(beforeSelfArchive.runs.map((run) => run.status)).toContain("running");

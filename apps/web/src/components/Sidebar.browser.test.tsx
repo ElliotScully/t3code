@@ -1730,6 +1730,7 @@ describe("sidebar threads launched by a pinned thread", () => {
       launched(4, "Verify on debian", { launchedBy: ThreadId.make("thread-3") }),
       threadShell(activeProject.id, 5),
       launched(6, "Worker busy", { remoteWorking: true }),
+      launched(7, "Separate worker", { keepOutOfPins: true }),
     ];
     const routeThreadRef = scopeThreadRef(activeProject.environmentId, threads[5]!.id);
     vi.mocked(useProjects).mockReturnValue([activeProject]);
@@ -1763,6 +1764,8 @@ describe("sidebar threads launched by a pinned thread", () => {
     await expect.element(block.getByText("Worker asking")).not.toBeInTheDocument();
     // Finished threads fold behind their own row while others are still going.
     await expect.element(block.getByText("Worker busy")).toBeInTheDocument();
+    await expect.element(block.getByText("Separate worker")).not.toBeInTheDocument();
+    expect(screen.getByText("Separate worker").elements()).toHaveLength(1);
     await expect.element(block.getByText("Worker finished")).not.toBeInTheDocument();
     await userEvent.click(block.getByRole("button", { name: "1 done" }));
     // Launched threads leave the regular list; unrelated ones stay.

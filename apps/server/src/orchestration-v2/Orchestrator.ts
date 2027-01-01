@@ -5523,6 +5523,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? {}
           : { launchedFrom: command.launchedFrom }),
       ...(command.launchedBy === undefined ? {} : { launchedBy: command.launchedBy }),
+      ...(command.keepOutOfPins ? { keepOutOfPins: true } : {}),
       ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
       lineage: {
         parentThreadId: null,
@@ -6930,11 +6931,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           };
         case "thread.metadata.update": {
           const { type: _type, commandId: _commandId, threadId: _threadId, ...changes } = command;
-          // Compaction overrides and focus view are settings, not activity, so the thread keeps its list place.
-          const compactionOnly =
-            (command.compaction !== undefined || command.focusView !== undefined) &&
+          // Changing settings alone preserves the thread's list position.
+          const settingsOnly =
+            (command.compaction !== undefined ||
+              command.focusView !== undefined ||
+              command.keepOutOfPins !== undefined) &&
             Object.entries(changes).every(
-              ([key, value]) => key === "compaction" || key === "focusView" || value === undefined,
+              ([key, value]) =>
+                key === "compaction" ||
+                key === "focusView" ||
+                key === "keepOutOfPins" ||
+                value === undefined,
             );
           const previousRecovery =
             thread.limitRecovery?.runId === command.limitRecovery?.runId &&
@@ -6965,6 +6972,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ? {}
               : { compaction: applyThreadCompactionUpdate(thread.compaction, command.compaction) }),
             ...(command.focusView === undefined ? {} : { focusView: command.focusView }),
+            ...(command.keepOutOfPins === undefined
+              ? {}
+              : { keepOutOfPins: command.keepOutOfPins }),
             ...(command.limitRecovery !== undefined &&
             limitRecovery?.snooze === true &&
             Date.parse(limitRecovery.resetAt) > DateTime.toEpochMillis(now)
@@ -7014,7 +7024,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : command.regenerateTitle === false || command.title !== undefined
                 ? { titleRegeneration: null }
                 : {}),
-            updatedAt: compactionOnly ? thread.updatedAt : now,
+            updatedAt: settingsOnly ? thread.updatedAt : now,
           };
         }
         case "thread.pull-request.merge-settlement": {

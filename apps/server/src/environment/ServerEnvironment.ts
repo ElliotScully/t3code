@@ -286,6 +286,7 @@ export const make = Effect.gen(function* () {
       threadCompactionOverrides: true,
       threadCodexCompactionOverrides: true,
       threadFocusView: true,
+      threadKeepOutOfPins: true,
       threadProjectFromScratch: true,
       threadTitleRegeneration: true,
       commandOutputStreaming: true,

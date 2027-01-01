@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   groupLaunchedThreads,
+  canGroupUnderPin,
   launcherKey,
   type LaunchedThreadShell,
   type LaunchedThreadState,
@@ -154,6 +155,26 @@ describe("groupLaunchedThreads", () => {
     );
     expect(groups.get("local:mega")?.live.map((node) => node.thread.id)).toEqual(["loop"]);
     expect(groups.has("local:pinned-child")).toBe(false);
+  });
+
+  it("keeps a branch out of the pin until its launcher is put back", () => {
+    const root = thread("root");
+    const child = launched("child", "root", { keepOutOfPins: true });
+    const nested = launched("nested", "child");
+    const other = launched("other", "root");
+    const threads = [root, child, nested, other];
+    const groups = group(threads, ["root"]);
+    expect(canGroupUnderPin(child, [root], groups)).toBe(true);
+    expect(canGroupUnderPin(other, [root], groups)).toBe(true);
+    expect(canGroupUnderPin(child, [], new Map())).toBe(false);
+    expect(canGroupUnderPin(nested, [root], groups)).toBe(false);
+    const block = groups.get("local:root")!;
+    expect(block.counts.working).toBe(1);
+    expect([...block.memberKeys]).toEqual(["local:other"]);
+    expect(group(threads, ["root", "child"]).get("local:child")?.live[0]?.thread).toBe(nested);
+    const restored = group([root, { ...child, keepOutOfPins: false }, nested, other], ["root"]);
+    expect(restored.get("local:root")?.counts.working).toBe(2);
+    expect(restored.get("local:root")?.memberKeys.has("local:nested")).toBe(true);
   });
 
   it("has no block for a root that launched nothing", () => {

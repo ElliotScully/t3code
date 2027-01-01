@@ -118,6 +118,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   limitRecovery: "null",
   compaction: "keep",
   focusView: "keep",
+  keepOutOfPins: "keep",
   pinnedAt: "null",
   autoSettleDisabledAt: "null",
   pinOrderKey: "null",
