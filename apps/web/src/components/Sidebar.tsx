@@ -647,7 +647,7 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  const hideLaunchedUnderPins = useClientSettings((s) => s.sidebarHideLaunchedUnderPins);
+  const launchedUnderPins = useClientSettings((s) => s.sidebarHideLaunchedUnderPins);
   const fullPartition = partitionSidebarThreads({
     threads,
     scopedProjectKeys,
@@ -662,12 +662,10 @@ function useSidebarThreads(input: {
   });
   const launchedGroups = groupLaunchedThreads({
     threads,
-    roots: fullPartition.pinnedThreads,
+    roots: launchedUnderPins ? fullPartition.pinnedThreads : EMPTY_THREADS,
     classify: classifyLaunchedThread,
   });
-  const partition = hideLaunchedUnderPins
-    ? withoutLaunchedMembers(fullPartition, launchedGroups)
-    : fullPartition;
+  const partition = withoutLaunchedMembers(fullPartition, launchedGroups);
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;

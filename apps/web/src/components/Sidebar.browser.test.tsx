@@ -1781,12 +1781,13 @@ describe("sidebar threads launched by a pinned thread", () => {
     });
   });
 
-  it("lists launched threads in both places when the setting is off", async () => {
+  it("lists launched threads only in the regular list when the setting is off", async () => {
     using stack = new DisposableStack();
     await using screen = await renderLaunched(stack, false);
-    await expect.element(screen.getByTestId("sidebar-launched-threads")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "1 done" }));
-    expect(screen.getByText("Worker finished").elements()).toHaveLength(2);
+    await expect.element(screen.getByText("MEGA THREAD")).toBeInTheDocument();
+    expect(screen.getByText("Worker finished").elements()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Worker asking/ }).elements()).toHaveLength(1);
+    await expect.element(screen.getByTestId("sidebar-launched-threads")).not.toBeInTheDocument();
   });
 });
 
