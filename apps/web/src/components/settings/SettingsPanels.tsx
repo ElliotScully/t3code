@@ -1077,7 +1077,7 @@ export function GeneralSettingsPanel() {
         <SettingsRow
           {...setting("launched-under-pins")}
           description={
-            <T>Show threads a pinned thread launched only under it, not also in the thread list.</T>
+            <T>Show threads a pinned thread launched under it instead of in the thread list.</T>
           }
           resetAction={
             settings.sidebarHideLaunchedUnderPins !==
