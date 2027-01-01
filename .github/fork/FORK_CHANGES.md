@@ -14,9 +14,12 @@ change: what it does, which upstream files it touches, and what must survive a m
 
 - `.github/workflows/release-desktop.yml`: the mac branch signs with `CSC_LINK` + `CSC_KEY_PASSWORD` alone,
   and notarizes without a provisioning profile. Its CLI-archive signing step also accepts an `Apple Development` identity.
+  The "Require signing for stable and nightly releases" gate (upstream #66755) requires only `CSC_LINK` and
+  `CSC_KEY_PASSWORD` on mac; the Windows branch stays as upstream has it.
 - `scripts/build-desktop-artifact.ts`: passkey entitlements only with `T3CODE_MACOS_PROVISIONING_PROFILE`;
   otherwise the hardened-runtime entitlements (`MAC_HARDENED_RUNTIME_ENTITLEMENTS`) are still applied.
 - Must survive: a signed mac build with no provisioning profile still succeeds and keeps the camera and mic entitlements.
+  The gate still fails a stable or nightly mac build without a certificate.
 
 ## Command watchers (`watch` schedule type)
 
