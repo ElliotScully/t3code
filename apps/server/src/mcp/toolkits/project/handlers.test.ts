@@ -653,9 +653,15 @@ it.effect("a worker launched by a thread records it and starts with its tool ove
       expect(launched[0]?.launchedBy).toBe("thread:bot");
 
       // Recorded on the thread, not only on a first message, so a launch without one counts.
-      yield* call("t3_thread_launch", { projectId, title: "Worker", modelSelection });
+      yield* call("t3_thread_launch", {
+        projectId,
+        title: "Worker",
+        modelSelection,
+        keepOutOfPins: true,
+      });
       expect(launched[1]?.initialMessage).toBeUndefined();
       expect(launched[1]?.launchedBy).toBe("thread:bot");
+      expect(launched[1]?.keepOutOfPins).toBe(true);
     }),
   ),
 );

@@ -63,6 +63,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
   classifyLaunchedThread,
+  canGroupUnderPin,
   groupLaunchedThreads,
   type LaunchedThreadGroup,
 } from "@t3tools/client-runtime/state/launched-threads";
@@ -753,6 +754,7 @@ function useSidebarThreads(input: {
     workingShelfEnabled,
     threads,
     launchedGroups,
+    launchedUnderPins,
     searchableThreads:
       optimisticDrop === null && partition === fullPartition
         ? partition.searchableThreads
@@ -1536,6 +1538,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const {
     pinnedThreads,
     launchedGroups,
+    launchedUnderPins,
     draggableThreadKeys,
     activeThreads,
     workingThreads,
@@ -3510,10 +3513,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           await handleMultiSelectContextMenu(position, source);
           return;
         }
-        // Search results also reach threads in collapsed shelves, which are not rendered rows.
+        // Collapsed shelves and launched rows can both be absent from the rendered row map.
         const thread =
           threadByKeyRef.current.get(threadKey) ??
-          searchableThreads.find((candidate) => threadShellKey(candidate) === threadKey);
+          searchableThreads.find((candidate) => threadShellKey(candidate) === threadKey) ??
+          listedThreads.find((candidate) => threadShellKey(candidate) === threadKey);
         if (!thread) return;
         const threadWorkspacePath =
           thread.worktreePath ??
@@ -3549,6 +3553,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               {
                 canOperate,
                 canTriage: threadTriagePermitted(threadRef.environmentId),
+                ...(launchedUnderPins &&
+                appAtomRegistry
+                  .get(environmentPresentations.serverConfigsAtom)
+                  .get(thread.environmentId)?.environment.capabilities.threadKeepOutOfPins &&
+                canGroupUnderPin(thread, pinnedThreads, launchedGroups)
+                  ? { keepOutOfPins: thread.keepOutOfPins === true }
+                  : {}),
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
@@ -3633,6 +3644,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "new-thread-on-branch":
             if (isMobile) setOpenMobile(false);
             return newThreadOnBranch(thread, handleNewThread, messages);
+          case "toggle-pin-block": {
+            const result = await updateThreadMetadata({
+              environmentId: threadRef.environmentId,
+              input: { threadId: thread.id, keepOutOfPins: !thread.keepOutOfPins },
+            });
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`An error occurred.`,
+                  description: thrownErrorMessage(squashAtomCommandFailure(result), messages),
+                }),
+              );
+            }
+            return;
+          }
           case "group":
             openThreadGroupDialog({ kind: "add", threads: [thread] });
             return;

@@ -1430,6 +1430,25 @@ describe("thread list search filtering and multi-environment metadata", () => {
 });
 
 describe("threads launched by a pinned thread", () => {
+  it("lists a kept-out worker once and leaves no empty block", () => {
+    const pin = makeThread({ id: ThreadId.make("pin"), title: "Release", pinnedAt: NOW });
+    const worker = makeThread({
+      id: ThreadId.make("worker"),
+      title: "Check",
+      launchedBy: pin.id,
+      keepOutOfPins: true,
+    });
+    const layout = buildThreadListItems({
+      threads: [pin, worker],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      groupLaunched: true,
+    });
+    expect(layout.items.map((item) => item.thread.id)).toEqual([pin.id, worker.id]);
+    expect(layout.items[0]?.launched).toBeUndefined();
+  });
+
   it("insets the one that needs you under the pin, then the block, and drops them from active", () => {
     const mega = makeThread({ id: ThreadId.make("mega"), title: "MEGA", pinnedAt: NOW });
     const worker = makeThread({

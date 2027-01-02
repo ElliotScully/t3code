@@ -11,6 +11,7 @@ export type LaunchedThreadShell = Pick<
   | "id"
   | "lineage"
   | "launchedBy"
+  | "keepOutOfPins"
   | "delegatedFrom"
   | "archivedAt"
   | "settledOverride"
@@ -80,6 +81,23 @@ export function launcherKey(thread: LaunchedThreadShell): string | null {
   return thread.delegatedFrom == null ? null : scopedThreadKey(thread.delegatedFrom);
 }
 
+/** A hidden branch can return only if its launcher still belongs to a pinned tree. */
+export function canGroupUnderPin(
+  thread: LaunchedThreadShell,
+  roots: ReadonlyArray<LaunchedThreadShell>,
+  groups: ReadonlyMap<string, LaunchedThreadGroup<LaunchedThreadShell>>,
+): boolean {
+  const launcher = launcherKey(thread);
+  if (launcher === null || thread.archivedAt !== null) return false;
+  const key = threadKey(thread);
+  if (!thread.keepOutOfPins) return [...groups.values()].some((group) => group.memberKeys.has(key));
+  return (
+    !roots.some((root) => threadKey(root) === key) &&
+    (roots.some((root) => threadKey(root) === launcher) ||
+      [...groups.values()].some((group) => group.memberKeys.has(launcher)))
+  );
+}
+
 const isSettled = (thread: LaunchedThreadShell) => thread.settledOverride === "settled";
 // The same timestamps the rows' time column shows, so the order matches what reads as recent.
 const timeShown = (thread: LaunchedThreadShell) =>
@@ -103,7 +121,7 @@ export function groupLaunchedThreads<T extends LaunchedThreadShell>(input: {
   const rootKeys = new Set(input.roots.map(threadKey));
   const childrenByLauncher = new Map<string, T[]>();
   for (const thread of input.threads) {
-    if (thread.archivedAt !== null) continue;
+    if (thread.archivedAt !== null || thread.keepOutOfPins) continue;
     const launcher = launcherKey(thread);
     if (launcher === null || launcher === threadKey(thread) || rootKeys.has(threadKey(thread))) {
       continue;

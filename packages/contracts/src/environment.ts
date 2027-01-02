@@ -169,6 +169,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadCodexCompactionOverrides: Schema.optionalKey(Schema.Boolean),
   /** Stores `focusView` from `thread.metadata.update`; older servers drop it. */
   threadFocusView: Schema.optionalKey(Schema.Boolean),
+  threadKeepOutOfPins: Schema.optionalKey(Schema.Boolean),
   threadProjectFromScratch: Schema.optionalKey(Schema.Boolean),
   threadTitleRegeneration: Schema.optionalKey(Schema.Boolean),
   threadVisitedTracking: Schema.optionalKey(Schema.Boolean),

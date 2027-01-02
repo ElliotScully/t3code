@@ -226,6 +226,7 @@ export interface EnvironmentThreadShell {
   readonly delegatedFrom: OrchestrationV2ThreadShell["delegatedFrom"] | null;
   /** The thread in this environment whose agent launched this one, if one did. */
   readonly launchedBy?: OrchestrationV2ThreadShell["launchedBy"];
+  readonly keepOutOfPins?: OrchestrationV2ThreadShell["keepOutOfPins"];
   /** A move to a linked environment: waiting, under way, done, or failed. */
   readonly handoff: NonNullable<OrchestrationV2ThreadShell["handoff"]> | null;
   /** The thread in a linked environment that this one continues, if it was moved here. */
@@ -423,6 +424,7 @@ export function presentThreadShell(
     linkOrigin: thread.linkOrigin ?? null,
     delegatedFrom: thread.delegatedFrom ?? null,
     ...(thread.launchedBy === undefined ? {} : { launchedBy: thread.launchedBy }),
+    ...(thread.keepOutOfPins === undefined ? {} : { keepOutOfPins: thread.keepOutOfPins }),
     handoff: thread.handoff ?? null,
     movedFrom: thread.movedFrom,
     workflowRun: thread.workflowRun ?? null,

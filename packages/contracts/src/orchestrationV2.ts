@@ -684,6 +684,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   compaction: Schema.optional(ThreadCompaction),
   /** Focus view: the thread shows the user's messages, final replies and stars (fork). */
   focusView: Schema.optional(Schema.Boolean),
+  keepOutOfPins: Schema.optional(Schema.Boolean),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2954,6 +2955,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   compaction: Schema.optional(ThreadCompaction),
   /** Absent from servers without focus view. */
   focusView: Schema.optional(Schema.Boolean),
+  keepOutOfPins: Schema.optional(Schema.Boolean),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
@@ -3061,6 +3063,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   limitRecovery: OrchestrationV2ThreadShell.fields.limitRecovery,
   compaction: OrchestrationV2ThreadShell.fields.compaction,
   focusView: OrchestrationV2ThreadShell.fields.focusView,
+  keepOutOfPins: OrchestrationV2ThreadShell.fields.keepOutOfPins,
   pinnedAt: OrchestrationV2ThreadShell.fields.pinnedAt,
   autoSettleDisabledAt: OrchestrationV2ThreadShell.fields.autoSettleDisabledAt,
   pinOrderKey: OrchestrationV2ThreadShell.fields.pinOrderKey,
@@ -3771,6 +3774,7 @@ export const OrchestrationV2Command = Schema.Union([
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Only the server sets this, for a thread an agent here launched. */
     launchedBy: Schema.optional(ThreadId),
+    keepOutOfPins: Schema.optional(Schema.Boolean),
     /** Only the server sets this, for a thread another thread's agent launched. */
     launchedFrom: Schema.optional(OrchestrationV2ThreadReference),
     /** Only the server sets this, for a thread that is a workflow run's agent step. */
@@ -3952,6 +3956,7 @@ export const OrchestrationV2Command = Schema.Union([
     limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecoveryUpdate)),
     compaction: Schema.optional(ThreadCompactionUpdate),
     focusView: Schema.optional(Schema.Boolean),
+    keepOutOfPins: Schema.optional(Schema.Boolean),
     /** Link (object) or unlink (null) a pull request; absent leaves it unchanged. */
     linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   }),

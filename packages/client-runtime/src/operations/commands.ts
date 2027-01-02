@@ -169,6 +169,7 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly compaction?: import("@t3tools/contracts/settings").ThreadCompactionUpdate;
   readonly focusView?: boolean;
+  readonly keepOutOfPins?: boolean;
   readonly expectedBranch?: string | null | undefined;
   readonly expectedEmpty?: boolean;
 }
@@ -910,7 +911,8 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       input.linkedPullRequest !== undefined ||
       input.limitRecovery !== undefined ||
       input.compaction !== undefined ||
-      input.focusView !== undefined
+      input.focusView !== undefined ||
+      input.keepOutOfPins !== undefined
     ) {
       result = yield* dispatch({
         type: "thread.metadata.update",
@@ -928,6 +930,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
           : { linkedPullRequest: input.linkedPullRequest }),
         ...(input.compaction === undefined ? {} : { compaction: input.compaction }),
         ...(input.focusView === undefined ? {} : { focusView: input.focusView }),
+        ...(input.keepOutOfPins === undefined ? {} : { keepOutOfPins: input.keepOutOfPins }),
       });
     }
     if (input.modelSelection !== undefined) {

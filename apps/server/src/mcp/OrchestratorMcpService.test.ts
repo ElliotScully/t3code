@@ -3360,7 +3360,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
             dispatchMode: { type: "start_immediately" },
           });
           const request = {
-            threads: [{ target: { driverKind: driver, model } }],
+            threads: [{ target: { driverKind: driver, model }, keepOutOfPins: true }],
             clientRequestId: "create-retry",
           };
           const first = yield* service.createThreads(scope, request);
@@ -3396,6 +3396,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           assert.deepEqual(before.thread.launchedFrom, { threadId: scope.thread!.threadId });
           assert.equal(before.messages.length, 1);
           assert.equal(before.thread.launchedBy, parentThreadId);
+          assert.equal(before.thread.keepOutOfPins, true);
           const emptyRequest = { ...request, clientRequestId: "empty" };
           const empty = yield* service.createThreads(scope, emptyRequest);
           const raised = yield* service.createThreads(scope, {
@@ -5208,7 +5209,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
       : [],
   });
   const shells: ReadonlyArray<OrchestrationV2ThreadShell> = [
-    shell("thread:a-snoozed", "project:a", true),
+    { ...shell("thread:a-snoozed", "project:a", true), keepOutOfPins: true },
     {
       ...shell("thread:a-awake", "project:a", false),
       title: "Re\u0301sume\u0301 parser fix",
@@ -5378,6 +5379,10 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
       assert.deepStrictEqual(
         listed.threads.map((thread) => thread.pinned),
         [false, true],
+      );
+      assert.deepStrictEqual(
+        listed.threads.map((thread) => thread.keepOutOfPins),
+        [true, false],
       );
       assert.deepStrictEqual(
         listed.threads.map((thread) => [thread.blockedOnThreadWait, thread.pendingBackgroundTasks]),
